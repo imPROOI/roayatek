@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "../context/AuthContext";
-import { Mail, Lock, Loader2, ArrowLeft } from "lucide-react";
+import { Mail, Lock, Loader2, ArrowLeft, Zap, Shield } from "lucide-react";
 import { ThemeToggle } from "../components/ThemeToggle";
 
 export default function LoginPage() {
@@ -39,7 +39,7 @@ export default function LoginPage() {
       if (res.ok) {
         login(data.access_token);
       } else {
-        setError(data.detail || "حدث خطأ أثناء تسجيل الدخول");
+        setError(data.detail || "بيانات الدخول غير صحيحة");
       }
     } catch (err) {
       setError("لا يمكن الاتصال بالخادم. يرجى المحاولة لاحقاً.");
@@ -51,50 +51,140 @@ export default function LoginPage() {
   return (
     <div
       style={{
+        display: "flex",
         minHeight: "100vh",
         background: "var(--color-bg)",
         color: "var(--color-fg)",
         fontFamily: "var(--font-sans)",
-        display: "flex",
-        flexDirection: "column",
       }}
     >
-      {/* ── Topnav ── */}
-      <nav
+      {/* ── Right Side: Branding (Hidden on mobile) ── */}
+      <div
+        className="hidden md:flex"
         style={{
-          height: "56px",
-          display: "flex",
-          alignItems: "center",
+          flex: 1,
+          borderLeft: "1px solid var(--color-border)",
+          padding: "var(--space-12)",
+          flexDirection: "column",
           justifyContent: "space-between",
-          padding: "0 var(--space-8)",
-          borderBottom: "1px solid var(--color-border)",
+          background: "var(--color-surface)",
+          position: "relative",
+          overflow: "hidden",
         }}
       >
         <Link
           href="/"
           style={{
             fontFamily: "var(--font-serif)",
-            fontSize: "var(--text-lg)",
+            fontSize: "var(--text-xl)",
             fontWeight: 700,
-            letterSpacing: "-0.03em",
             textDecoration: "none",
             color: "var(--color-fg)",
+            zIndex: 10,
           }}
         >
           رؤيتك
         </Link>
-        <ThemeToggle />
-      </nav>
+        
+        <div style={{ maxWidth: "480px", zIndex: 10 }}>
+          <span
+            style={{
+              fontSize: "var(--text-2xs)",
+              fontWeight: 600,
+              textTransform: "uppercase",
+              letterSpacing: "0.16em",
+              color: "var(--color-fg-muted)",
+              display: "flex",
+              alignItems: "center",
+              gap: "var(--space-2)",
+              marginBottom: "var(--space-6)",
+            }}
+          >
+            <Zap size={12} strokeWidth={2.5} />
+            ديمقراطية البيانات
+          </span>
+          <h1
+            style={{
+              fontFamily: "var(--font-serif)",
+              fontSize: "clamp(2rem, 4vw, 3rem)",
+              fontWeight: 700,
+              lineHeight: 1.1,
+              letterSpacing: "-0.02em",
+              color: "var(--color-fg)",
+              marginBottom: "var(--space-6)",
+            }}
+          >
+            "البيانات هي لغة المستقبل، والتحليل هو مفتاحها."
+          </h1>
+          <p
+            style={{
+              fontSize: "var(--text-base)",
+              lineHeight: 1.7,
+              color: "var(--color-fg-muted)",
+            }}
+          >
+            استعد للغوص في أعماق بياناتك. منصة رؤيتك تمنحك القدرة على استخراج أدق الرؤى والتقارير في ثوانٍ، دون الحاجة لأي خبرة برمجية.
+          </p>
+        </div>
+        
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "var(--space-2)",
+            color: "var(--color-fg-muted)",
+            fontSize: "var(--text-xs)",
+            zIndex: 10,
+          }}
+        >
+          <Shield size={14} /> اتصال آمن ومشفر بالكامل
+        </div>
 
-      <main
+        {/* Decorative background element */}
+        <div
+          style={{
+            position: "absolute",
+            bottom: "-10%",
+            left: "-10%",
+            width: "50%",
+            height: "50%",
+            background: "var(--color-fg)",
+            opacity: 0.02,
+            borderRadius: "50%",
+            filter: "blur(60px)",
+          }}
+        />
+      </div>
+
+      {/* ── Left Side: Form ── */}
+      <div
         style={{
           flex: 1,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          padding: "var(--space-8)",
+          padding: "var(--space-6)",
+          position: "relative",
         }}
       >
+        <div style={{ position: "absolute", top: "var(--space-6)", left: "var(--space-6)" }}>
+          <ThemeToggle />
+        </div>
+        <div className="md:hidden" style={{ position: "absolute", top: "var(--space-6)", right: "var(--space-6)" }}>
+          <Link
+            href="/"
+            style={{
+              fontFamily: "var(--font-serif)",
+              fontSize: "var(--text-lg)",
+              fontWeight: 700,
+              textDecoration: "none",
+              color: "var(--color-fg)",
+            }}
+          >
+            رؤيتك
+          </Link>
+        </div>
+
         <div
           className="animate-fade-in-up"
           style={{
@@ -105,9 +195,8 @@ export default function LoginPage() {
             gap: "var(--space-8)",
           }}
         >
-          {/* Header */}
           <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-            <h1
+            <h2
               style={{
                 fontFamily: "var(--font-serif)",
                 fontSize: "var(--text-2xl)",
@@ -117,19 +206,19 @@ export default function LoginPage() {
               }}
             >
               تسجيل الدخول
-            </h1>
+            </h2>
             <p style={{ color: "var(--color-fg-muted)", fontSize: "var(--text-sm)" }}>
-              أهلاً بك مجدداً في منصة رؤيتك.
+              مرحباً بعودتك إلى منصة رؤيتك.
             </p>
           </div>
 
-          {/* Error Message */}
           {error && (
             <div
+              className="animate-fade-in"
               style={{
                 padding: "var(--space-3)",
-                background: "var(--color-surface)",
-                border: "1px solid var(--color-danger)",
+                background: "transparent",
+                borderLeft: "2px solid var(--color-danger)",
                 color: "var(--color-danger)",
                 fontSize: "var(--text-sm)",
               }}
@@ -138,7 +227,6 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* Form */}
           <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
               <label
@@ -259,12 +347,11 @@ export default function LoginPage() {
               onMouseEnter={(e) => { if (!loading) (e.currentTarget as HTMLElement).style.background = "#262626"; }}
               onMouseLeave={(e) => { if (!loading) (e.currentTarget as HTMLElement).style.background = "var(--color-fg)"; }}
             >
-              {loading ? <Loader2 size={16} className="animate-spin" /> : "دخول"}
+              {loading ? <Loader2 size={16} className="animate-spin" /> : "تسجيل الدخول"}
               {!loading && <ArrowLeft size={16} />}
             </button>
           </form>
 
-          {/* Footer Link */}
           <div style={{ marginTop: "var(--space-2)" }}>
             <span style={{ fontSize: "var(--text-sm)", color: "var(--color-fg-muted)" }}>ليس لديك حساب؟ </span>
             <Link
@@ -276,13 +363,16 @@ export default function LoginPage() {
                 textDecoration: "none",
                 borderBottom: "1px solid var(--color-fg)",
                 paddingBottom: "1px",
+                transition: "color var(--duration-base) var(--ease)",
               }}
+              onMouseEnter={(e) => ((e.currentTarget as HTMLElement).style.color = "var(--color-fg-muted)")}
+              onMouseLeave={(e) => ((e.currentTarget as HTMLElement).style.color = "var(--color-fg)")}
             >
               أنشئ حساباً جديداً
             </Link>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "../context/AuthContext";
-import { Mail, Lock, Loader2, ArrowLeft } from "lucide-react";
+import { Mail, Lock, Loader2, ArrowLeft, BarChart3, Shield } from "lucide-react";
 import { ThemeToggle } from "../components/ThemeToggle";
 
 export default function RegisterPage() {
@@ -23,12 +23,9 @@ export default function RegisterPage() {
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
       
-      // 1. Register user
       const registerRes = await fetch(`${apiUrl}/auth/register`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
 
@@ -40,16 +37,13 @@ export default function RegisterPage() {
         return;
       }
 
-      // 2. Automatically log them in
       const formData = new URLSearchParams();
       formData.append("username", email);
       formData.append("password", password);
 
       const loginRes = await fetch(`${apiUrl}/auth/login`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: formData.toString(),
       });
 
@@ -69,50 +63,140 @@ export default function RegisterPage() {
   return (
     <div
       style={{
+        display: "flex",
         minHeight: "100vh",
         background: "var(--color-bg)",
         color: "var(--color-fg)",
         fontFamily: "var(--font-sans)",
-        display: "flex",
-        flexDirection: "column",
       }}
     >
-      {/* ── Topnav ── */}
-      <nav
+      {/* ── Right Side: Branding (Hidden on mobile) ── */}
+      <div
+        className="hidden md:flex"
         style={{
-          height: "56px",
-          display: "flex",
-          alignItems: "center",
+          flex: 1,
+          borderLeft: "1px solid var(--color-border)",
+          padding: "var(--space-12)",
+          flexDirection: "column",
           justifyContent: "space-between",
-          padding: "0 var(--space-8)",
-          borderBottom: "1px solid var(--color-border)",
+          background: "var(--color-surface)",
+          position: "relative",
+          overflow: "hidden",
         }}
       >
         <Link
           href="/"
           style={{
             fontFamily: "var(--font-serif)",
-            fontSize: "var(--text-lg)",
+            fontSize: "var(--text-xl)",
             fontWeight: 700,
-            letterSpacing: "-0.03em",
             textDecoration: "none",
             color: "var(--color-fg)",
+            zIndex: 10,
           }}
         >
           رؤيتك
         </Link>
-        <ThemeToggle />
-      </nav>
+        
+        <div style={{ maxWidth: "480px", zIndex: 10 }}>
+          <span
+            style={{
+              fontSize: "var(--text-2xs)",
+              fontWeight: 600,
+              textTransform: "uppercase",
+              letterSpacing: "0.16em",
+              color: "var(--color-fg-muted)",
+              display: "flex",
+              alignItems: "center",
+              gap: "var(--space-2)",
+              marginBottom: "var(--space-6)",
+            }}
+          >
+            <BarChart3 size={12} strokeWidth={2.5} />
+            تحليل بلا حدود
+          </span>
+          <h1
+            style={{
+              fontFamily: "var(--font-serif)",
+              fontSize: "clamp(2rem, 4vw, 3rem)",
+              fontWeight: 700,
+              lineHeight: 1.1,
+              letterSpacing: "-0.02em",
+              color: "var(--color-fg)",
+              marginBottom: "var(--space-6)",
+            }}
+          >
+            "خطوة واحدة تفصلك عن امتلاك رؤية لا مثيل لها."
+          </h1>
+          <p
+            style={{
+              fontSize: "var(--text-base)",
+              lineHeight: 1.7,
+              color: "var(--color-fg-muted)",
+            }}
+          >
+            أنشئ حسابك الآن وانضم إلى منصة رؤيتك. قم برفع بياناتك، احصل على تحليلات فورية بفضل الذكاء الاصطناعي، واصنع قرارات مبنية على المعرفة وليس التخمين.
+          </p>
+        </div>
+        
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "var(--space-2)",
+            color: "var(--color-fg-muted)",
+            fontSize: "var(--text-xs)",
+            zIndex: 10,
+          }}
+        >
+          <Shield size={14} /> الخصوصية في صميم تصميمنا
+        </div>
 
-      <main
+        {/* Decorative background element */}
+        <div
+          style={{
+            position: "absolute",
+            top: "-10%",
+            right: "-10%",
+            width: "60%",
+            height: "60%",
+            background: "var(--color-fg)",
+            opacity: 0.02,
+            borderRadius: "50%",
+            filter: "blur(80px)",
+          }}
+        />
+      </div>
+
+      {/* ── Left Side: Form ── */}
+      <div
         style={{
           flex: 1,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          padding: "var(--space-8)",
+          padding: "var(--space-6)",
+          position: "relative",
         }}
       >
+        <div style={{ position: "absolute", top: "var(--space-6)", left: "var(--space-6)" }}>
+          <ThemeToggle />
+        </div>
+        <div className="md:hidden" style={{ position: "absolute", top: "var(--space-6)", right: "var(--space-6)" }}>
+          <Link
+            href="/"
+            style={{
+              fontFamily: "var(--font-serif)",
+              fontSize: "var(--text-lg)",
+              fontWeight: 700,
+              textDecoration: "none",
+              color: "var(--color-fg)",
+            }}
+          >
+            رؤيتك
+          </Link>
+        </div>
+
         <div
           className="animate-fade-in-up"
           style={{
@@ -123,9 +207,8 @@ export default function RegisterPage() {
             gap: "var(--space-8)",
           }}
         >
-          {/* Header */}
           <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-            <h1
+            <h2
               style={{
                 fontFamily: "var(--font-serif)",
                 fontSize: "var(--text-2xl)",
@@ -134,20 +217,20 @@ export default function RegisterPage() {
                 letterSpacing: "-0.02em",
               }}
             >
-              حساب جديد
-            </h1>
+              إنشاء حساب جديد
+            </h2>
             <p style={{ color: "var(--color-fg-muted)", fontSize: "var(--text-sm)" }}>
-              انضم إلينا وابدأ بتحليل بياناتك بذكاء.
+              أهلاً بك في منصتك الاستراتيجية.
             </p>
           </div>
 
-          {/* Error Message */}
           {error && (
             <div
+              className="animate-fade-in"
               style={{
                 padding: "var(--space-3)",
-                background: "var(--color-surface)",
-                border: "1px solid var(--color-danger)",
+                background: "transparent",
+                borderLeft: "2px solid var(--color-danger)",
                 color: "var(--color-danger)",
                 fontSize: "var(--text-sm)",
               }}
@@ -156,7 +239,6 @@ export default function RegisterPage() {
             </div>
           )}
 
-          {/* Form */}
           <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
               <label
@@ -283,7 +365,6 @@ export default function RegisterPage() {
             </button>
           </form>
 
-          {/* Footer Link */}
           <div style={{ marginTop: "var(--space-2)" }}>
             <span style={{ fontSize: "var(--text-sm)", color: "var(--color-fg-muted)" }}>لديك حساب بالفعل؟ </span>
             <Link
@@ -295,13 +376,16 @@ export default function RegisterPage() {
                 textDecoration: "none",
                 borderBottom: "1px solid var(--color-fg)",
                 paddingBottom: "1px",
+                transition: "color var(--duration-base) var(--ease)",
               }}
+              onMouseEnter={(e) => ((e.currentTarget as HTMLElement).style.color = "var(--color-fg-muted)")}
+              onMouseLeave={(e) => ((e.currentTarget as HTMLElement).style.color = "var(--color-fg)")}
             >
               تسجيل الدخول
             </Link>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
