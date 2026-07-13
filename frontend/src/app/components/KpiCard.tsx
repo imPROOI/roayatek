@@ -21,14 +21,16 @@ export function KpiCard({ title, value, trend, trendUp = true, subtitle, sparkDa
         display: "flex",
         flexDirection: "column",
         gap: "var(--space-4)",
-        transition: "border-color var(--duration-base) var(--ease)",
+        transition: "border-bottom-color var(--duration-base) var(--ease), background var(--duration-slow) var(--ease)",
         cursor: "default",
       }}
       onMouseEnter={(e) => {
         (e.currentTarget as HTMLElement).style.borderBottomColor = "var(--color-fg)";
+        (e.currentTarget as HTMLElement).style.background = "var(--color-surface)";
       }}
       onMouseLeave={(e) => {
         (e.currentTarget as HTMLElement).style.borderBottomColor = "var(--color-border)";
+        (e.currentTarget as HTMLElement).style.background = "transparent";
       }}
     >
       {/* Label */}

@@ -133,8 +133,12 @@ export default function Home() {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          padding: "0 var(--space-8)",
+          padding: "0 clamp(var(--space-4), 4vw, var(--space-8))",
           borderBottom: "1px solid var(--color-border)",
+          position: "sticky",
+          top: 0,
+          background: "var(--color-bg)",
+          zIndex: 10,
         }}
       >
         <span
@@ -177,14 +181,14 @@ export default function Home() {
         style={{
           maxWidth: "720px",
           margin: "0 auto",
-          padding: "var(--space-24) var(--space-6)",
+          padding: "clamp(var(--space-12), 8vw, var(--space-24)) clamp(var(--space-4), 4vw, var(--space-6))",
           display: "flex",
           flexDirection: "column",
           gap: "var(--space-16)",
         }}
       >
         {/* ── Hero ── */}
-        <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
+        <section className="home-hero" style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
           {/* Eyebrow */}
           <span
             style={{
@@ -343,10 +347,11 @@ export default function Home() {
               style={{ display: "none" }}
             />
 
-            <div style={{ display: "flex", gap: "var(--space-4)", alignItems: "center" }}>
+            <div className="upload-actions" style={{ display: "flex", gap: "var(--space-4)", alignItems: "center" }}>
               <button
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploading}
+                className="btn-press"
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
@@ -358,6 +363,7 @@ export default function Home() {
                   fontSize: "var(--text-sm)",
                   fontWeight: 500,
                   border: "none",
+                  borderRadius: "2px",
                   cursor: isUploading ? "not-allowed" : "pointer",
                   opacity: isUploading ? 0.5 : 1,
                   transition: "background var(--duration-base) var(--ease)",
@@ -396,6 +402,7 @@ export default function Home() {
 
         {/* ── Features ── */}
         <section
+          className="home-features-grid"
           style={{
             display: "grid",
             gridTemplateColumns: "repeat(3, 1fr)",

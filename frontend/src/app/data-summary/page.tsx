@@ -8,7 +8,7 @@ import { Hash, Type, Calendar, Table2, ArrowUpRight, ArrowDownRight, AlertTriang
 interface ColumnInfo {
   name: string;
   type: "numeric" | "text" | "date";
-  unique: number;
+  unique?: number;
   missing: number;
   mean?: string;
   min?: string;
@@ -64,13 +64,13 @@ export default function DataSummaryPage() {
             const stats = s.numeric_stats?.[name];
             return {
               name,
-              type,
+              type: type as "numeric" | "text" | "date",
               unique: undefined,
               missing: 0,
               mean: stats?.mean !== undefined ? String(stats.mean) : undefined,
               min: stats?.min !== undefined ? String(stats.min) : undefined,
               max: stats?.max !== undefined ? String(stats.max) : undefined,
-            } as ColumnInfo;
+            };
           });
           setColumns(parsedCols);
         }

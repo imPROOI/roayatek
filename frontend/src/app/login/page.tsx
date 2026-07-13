@@ -60,7 +60,7 @@ export default function LoginPage() {
     >
       {/* ── Right Side: Branding (Hidden on mobile) ── */}
       <div
-        className="hidden md:flex"
+        className="hidden md:flex auth-brand-panel"
         style={{
           flex: 1,
           borderLeft: "1px solid var(--color-border)",
@@ -158,6 +158,7 @@ export default function LoginPage() {
 
       {/* ── Left Side: Form ── */}
       <div
+        className="auth-form-panel"
         style={{
           flex: 1,
           display: "flex",

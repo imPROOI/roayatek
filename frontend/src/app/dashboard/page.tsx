@@ -77,7 +77,14 @@ export default function Dashboard() {
   const [barChart, setBarChart] = useState<ChartDataSet | null>(null);
   const [pieChart, setPieChart] = useState<ChartDataSet & { colors: string[] } | null>(null);
   const [kpis, setKpis] = useState<KpiData[]>([]);
-  const [dataSummary, setDataSummary] = useState<{ rows: number; columns: number; source?: string } | null>(null);
+  const [dataSummary, setDataSummary] = useState<{
+    rows?: number;
+    columns?: number | Record<string, string>;
+    source?: string;
+    row_count?: number;
+    column_count?: number;
+    numeric_stats?: Record<string, { sum: number; mean: number; min: number; max: number }>;
+  } | null>(null);
 
   useEffect(() => {
     // Load AI insights
@@ -139,8 +146,6 @@ export default function Dashboard() {
     ? dataSummary.row_count
     : typeof dataSummary?.rows === "number"
     ? dataSummary.rows
-    : Array.isArray(dataSummary?.rows)
-    ? dataSummary.rows.length
     : 420;
 
   const columnCount = typeof dataSummary?.column_count === "number"
@@ -151,15 +156,16 @@ export default function Dashboard() {
     ? Object.keys(dataSummary.columns).length
     : 9;
 
-  const panelColumns = (dataSummary?.columns && typeof dataSummary.columns === "object")
-    ? Object.entries(dataSummary.columns).map(([name, dtype]) => {
+  const panelColumns = (dataSummary?.columns && typeof dataSummary.columns === "object" && !Array.isArray(dataSummary.columns))
+    ? Object.entries(dataSummary.columns as Record<string, string>).map(([name, dtype]) => {
         const typeStr = String(dtype).toLowerCase();
-        const type = (typeStr.includes("int") || typeStr.includes("float") || typeStr.includes("number")) ? "numeric"
-                   : (typeStr.includes("datetime") || typeStr.includes("date")) ? "date" : "text";
+        const type = (typeStr.includes("int") || typeStr.includes("float") || typeStr.includes("number")) ? "numeric" as const
+                   : (typeStr.includes("datetime") || typeStr.includes("date")) ? "date" as const : "text" as const;
         const stats = dataSummary.numeric_stats?.[name];
         return {
           name,
           type,
+          unique: undefined,
           missing: 0,
           mean: stats?.mean !== undefined ? String(stats.mean) : undefined,
           min: stats?.min !== undefined ? String(stats.min) : undefined,
@@ -168,8 +174,10 @@ export default function Dashboard() {
       })
     : undefined;
 
+
   return (
     <div
+      className="dashboard-layout"
       style={{
         display: "flex",
         height: "100vh",
@@ -194,6 +202,7 @@ export default function Dashboard() {
         />
 
         <main
+          className="dashboard-main"
           style={{
             flex: 1,
             overflowY: "auto",
@@ -211,6 +220,7 @@ export default function Dashboard() {
           >
             {/* ── Page header ── */}
             <div
+              className="page-header"
               style={{
                 display: "flex",
                 justifyContent: "space-between",
@@ -258,6 +268,7 @@ export default function Dashboard() {
 
             {/* ── KPI Cards ── */}
             <div
+              className="kpi-grid"
               style={{
                 display: "grid",
                 gridTemplateColumns: `repeat(${Math.max(displayKpis.length, 1)}, 1fr)`,
@@ -285,6 +296,7 @@ export default function Dashboard() {
 
             {/* ── Charts Row 1: Area + Radar ── */}
             <div
+              className="charts-row-1"
               style={{
                 display: "grid",
                 gridTemplateColumns: "2fr 1fr",
@@ -293,7 +305,7 @@ export default function Dashboard() {
             >
               {/* Area chart */}
               <ChartCard label={areaLabel} title={areaTitle}>
-                <div style={{ height: "280px", width: "100%", direction: "ltr" }}>
+                <div className="chart-area-height" style={{ height: "280px", width: "100%", direction: "ltr" }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={areaData} margin={{ top: 4, right: 0, bottom: 0, left: -16 }}>
                       <defs>
@@ -318,6 +330,7 @@ export default function Dashboard() {
 
             {/* ── Charts Row 2: Donut + Data Summary ── */}
             <div
+              className="charts-row-2"
               style={{
                 display: "grid",
                 gridTemplateColumns: "1fr 2fr",

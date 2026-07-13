@@ -1,5 +1,6 @@
 import os
-from datetime import datetime, timedelta
+import secrets
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from jose import JWTError, jwt
 import bcrypt
@@ -10,10 +11,22 @@ from sqlalchemy.orm import Session
 from database import get_db
 import models
 
-# Secret key for JWT encoding/decoding. In production, load from env var.
-SECRET_KEY = os.environ.get("SECRET_KEY", "super-secret-key-for-development")
+# Secret key for JWT encoding/decoding — MUST be set via env var in production
+SECRET_KEY = os.environ.get("SECRET_KEY", "")
+
+_WEAK_KEY_HINTS = {"super-secret", "change-this", "development", "example", "password"}
+if not SECRET_KEY or any(h in SECRET_KEY.lower() for h in _WEAK_KEY_HINTS):
+    import warnings
+    warnings.warn(
+        "[AUTH] SECRET_KEY is missing or insecure! "
+        "Set a strong random SECRET_KEY in your .env before deploying.",
+        stacklevel=1,
+    )
+    # Use a temporary random key for this process only
+    SECRET_KEY = secrets.token_hex(32)
+
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 days
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.environ.get("ACCESS_TOKEN_EXPIRE_MINUTES", str(60 * 24)))  # Default: 1 day
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 
@@ -29,9 +42,9 @@ def get_password_hash(password: str) -> str:
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
     if expires_delta:
-        expire = datetime.utcnow() + expires_delta
+        expire = datetime.now(timezone.utc) + expires_delta
     else:
-        expire = datetime.utcnow() + timedelta(minutes=15)
+        expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({"exp": expire})
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt

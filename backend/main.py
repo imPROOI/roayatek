@@ -1,14 +1,16 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException, Header, Depends, status
-from pydantic import BaseModel
+from fastapi import FastAPI, UploadFile, File, HTTPException, Header, Depends, status, Request
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, field_validator
 from typing import List, Dict, Any, Optional
-from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 import uvicorn
 import os
 import shutil
 import uuid
+import re
 from dotenv import load_dotenv
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 from sqlalchemy.orm import Session
 
 from data_cleaner import clean_and_summarize
@@ -26,13 +28,35 @@ models.Base.metadata.create_all(bind=database.engine)
 
 app = FastAPI(title="رؤيتك — API", version="1.0")
 
-# Setup CORS
+# ── Security Headers Middleware ──
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "geolocation=(), microphone=()"
+        return response
+
+app.add_middleware(SecurityHeadersMiddleware)
+
+# ── CORS — restrict to known frontend origins ──
+ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        "ALLOWED_ORIGINS",
+        "http://localhost:3000,https://roayatek.vercel.app"
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-AI-Provider"],
 )
 
 UPLOAD_DIR = "uploads"
@@ -46,6 +70,17 @@ def read_root():
 class UserCreate(BaseModel):
     email: str
     password: str
+
+    @field_validator("password")
+    @classmethod
+    def password_strength(cls, v: str) -> str:
+        if len(v) < 8:
+            raise ValueError("كلمة المرور يجب أن تكون 8 أحرف على الأقل")
+        if not re.search(r"[A-Z]", v):
+            raise ValueError("كلمة المرور يجب أن تحتوي على حرف كبير واحد على الأقل")
+        if not re.search(r"\d", v):
+            raise ValueError("كلمة المرور يجب أن تحتوي على رقم واحد على الأقل")
+        return v
 
 @app.post("/auth/register", status_code=status.HTTP_201_CREATED)
 def register_user(user: UserCreate, db: Session = Depends(database.get_db)):
@@ -62,9 +97,13 @@ def register_user(user: UserCreate, db: Session = Depends(database.get_db)):
 @app.post("/auth/login")
 def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(database.get_db)):
     user = db.query(models.User).filter(models.User.email == form_data.username).first()
+    # Unified error message — prevents User Enumeration
     if not user or not auth.verify_password(form_data.password, user.password_hash):
-        raise HTTPException(status_code=400, detail="Incorrect email or password")
-    
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="بيانات الدخول غير صحيحة",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     access_token = auth.create_access_token(data={"sub": user.email})
     return {"access_token": access_token, "token_type": "bearer"}
 
@@ -74,7 +113,8 @@ async def upload_file(
     file: UploadFile = File(...), 
     x_api_key: str = Header(...), 
     x_ai_provider: str = Header("gemini"),
-    db: Session = Depends(database.get_db)
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth.get_current_user)
 ):
     """
     Endpoint to upload a CSV or Excel file.
@@ -141,7 +181,12 @@ class ChatRequest(BaseModel):
     summary: Dict[str, Any]
 
 @app.post("/chat")
-async def chat_endpoint(request: ChatRequest, x_api_key: str = Header(...), x_ai_provider: str = Header("gemini")):
+async def chat_endpoint(
+    request: ChatRequest,
+    x_api_key: str = Header(...),
+    x_ai_provider: str = Header("gemini"),
+    current_user: models.User = Depends(auth.get_current_user)
+):
     try:
         from ai_service import chat_with_data
         msgs = [{"role": m.role, "content": m.content} for m in request.messages]
