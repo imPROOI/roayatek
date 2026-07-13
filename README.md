@@ -1,62 +1,83 @@
-# رؤيتك — منصة تحليل البيانات الذكية
+<div align="center">
+  <img src="https://img.shields.io/badge/Status-Live-success?style=for-the-badge" alt="Status" />
+  <img src="https://img.shields.io/badge/Version-1.0.0-blue?style=for-the-badge" alt="Version" />
+  <img src="https://img.shields.io/badge/AI_Powered-100%25-purple?style=for-the-badge" alt="AI Powered" />
 
-رؤيتك — منصة تحليل بيانات ذكية مصممة لتمكين الجميع من تحليل بياناتهم بسهولة وبدون أي كود.
+  <br />
+  <br />
 
-## Architecture
+  <h1>👁️ منصة رُؤيَتِك | Roayatek</h1>
+  <p>
+    <b>لأن الرؤى لا يجب أن تقتصر على المحللين فقط، بل هي حق للجميع.</b>
+  </p>
+</div>
 
-* **Frontend:** (To be determined - typically React/Next.js or Vue/Nuxt.js)
-* **Backend:** (To be determined - typically Node.js, Python/FastAPI, or Go)
-* **Database:** PostgreSQL (Running via Docker)
+<hr />
 
-## Prerequisites
+## 🌟 رؤيتنا والهدف من المشروع
 
-* Docker & Docker Compose
-* Node.js / npm (if applicable for frontend/backend)
-* Python (if applicable for backend)
+في الماضي القريب، كانت لغة البيانات والأرقام حكراً على نخبة من المحللين وعلماء البيانات. كانت التقارير تُصاغ خلف أبواب مغلقة، والقرارات تُبنى على لوحات تحكم معقدة لا يفهمها سوى صانعوها. 
 
-## Local Development Setup
+**من هنا وُلدت منصة "رُؤيَتِك".**
 
-### 1. Database
+لقد صممنا هذا المشروع الطموح لكسر هذه الحواجز التكنولوجية، وإيماناً منا بأن **الجميع يجب أن يعرف إلى أين نحن نتجه، وماذا كنا نفعل في السابق**. "رؤيتك" ليست مجرد أداة لعرض البيانات، بل هي جسر ذكي يربط بين البيانات الخام والعقل البشري، متيحاً لأي شخص—سواء كان مديراً، مسوقاً، أو حتى فرداً شغوفاً—أن يجري محادثة طبيعية مع بياناته، يستنبط منها الحكمة، ويبني عليها مستقبله. 
 
-The database is powered by PostgreSQL and runs in a Docker container. The initialization script (`schema.sql`) runs automatically when the container starts for the first time.
+نطمح لأن تكون هذه المنصة هي المرجعية الأولى التي تُضفي "الديمقراطية" على عالم البيانات، حيث يتحول كل مستخدم إلى محلل استراتيجي بنقرة زر واحدة.
 
-To start the database, run:
-```bash
-docker-compose up -d
-```
+---
 
-To view the database logs:
-```bash
-docker-compose logs -f db
-```
+## 🚀 المميزات الرئيسية
 
-To stop the database:
-```bash
-docker-compose down
-```
+- **🧠 محادثة ذكية مع البيانات (AI-Powered Chat):** تحدث مع بياناتك باللغة الطبيعية واستخرج أدق التفاصيل والاستنتاجات دون الحاجة لكتابة سطر برمجي واحد (يدعم Gemini وغيرها).
+- **📊 لوحة تحكم ديناميكية (Dynamic Dashboard):** ملخصات بصرية تفاعلية تُبنى لحظياً بناءً على ما تقوم برفعه من ملفات.
+- **☁️ معمارية سحابية مستقلة:** واجهة أمامية فائقة السرعة، متصلة بخادم بايثون ذكي (FastAPI) وقاعدة بيانات سحابية (Supabase) لضمان أعلى درجات الأمان والاعتمادية.
+- **🎨 تجربة مستخدم استثنائية:** تصميم عصري، هادئ، يدعم الوضعين الليلي والنهاري (Dark/Light mode) لراحة العين أثناء التحليل الطويل.
+- **🔐 نظام مصادقة متكامل:** حماية تامة لبياناتك الخاصة بفضل نظام تسجيل الدخول المشفر بالكامل.
 
-### 2. Backend
+---
 
-*(Instructions for starting the backend will go here once the backend framework is established).*
+## 🛠️ التقنيات المستخدمة (Tech Stack)
 
-Typically:
+### الواجهة الأمامية (Frontend)
+- **الإطار:** Next.js (React)
+- **التصميم:** Tailwind CSS / Custom Minimalist UI
+- **الأيقونات:** Lucide React
+- **الاستضافة:** Firebase Hosting / Vercel
+
+### الخادم (Backend)
+- **الإطار:** FastAPI (Python)
+- **الذكاء الاصطناعي:** LangChain & Google Gemini API
+- **الأمان:** JWT Tokens & Bcrypt
+- **الاستضافة:** Render
+
+### قاعدة البيانات (Database)
+- **المزود:** Supabase (PostgreSQL)
+- **الربط:** SQLAlchemy ORM
+
+---
+
+## 💻 طريقة التشغيل محلياً (Local Setup)
+
+إذا كنت ترغب في استكشاف الكود البرمجي وتشغيل المنصة على جهازك، اتبع الخطوات التالية:
+
+### 1. تشغيل الخادم (Backend)
 ```bash
 cd backend
-# install dependencies
-npm install # or pip install -r requirements.txt
-# run local dev server
-npm run dev # or python main.py
+python -m venv .venv
+source .venv/Scripts/activate # للويندوز
+pip install -r requirements.txt
+uvicorn main:app --reload
 ```
 
-### 3. Frontend
-
-*(Instructions for starting the frontend will go here once the frontend framework is established).*
-
-Typically:
+### 2. تشغيل الواجهة (Frontend)
 ```bash
 cd frontend
-# install dependencies
 npm install
-# run local dev server
 npm run dev
 ```
+
+---
+
+<div align="center">
+  <p>صُنع بشغف وطموح لا حدود له 🚀</p>
+</div>
