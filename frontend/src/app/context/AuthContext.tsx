@@ -39,13 +39,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsLoading(false);
   }, []);
 
-  // Protect routes
+  // Removed strict route protection so users can try the platform without logging in.
+  // We encourage login but don't strictly enforce it for the demo flow.
   useEffect(() => {
     if (!isLoading) {
-      const protectedRoutes = ["/dashboard", "/chat", "/data-summary"];
-      if (protectedRoutes.includes(pathname) && !token) {
-        router.push("/login");
-      }
+      // Future: maybe show a banner "You are using a temporary session, please login"
     }
   }, [isLoading, token, pathname, router]);
 

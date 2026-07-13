@@ -114,7 +114,7 @@ async def upload_file(
     x_api_key: str = Header(...), 
     x_ai_provider: str = Header("gemini"),
     db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(auth.get_current_user)
+    current_user: Optional[models.User] = Depends(auth.get_current_user_optional)
 ):
     """
     Endpoint to upload a CSV or Excel file.
@@ -185,7 +185,7 @@ async def chat_endpoint(
     request: ChatRequest,
     x_api_key: str = Header(...),
     x_ai_provider: str = Header("gemini"),
-    current_user: models.User = Depends(auth.get_current_user)
+    current_user: Optional[models.User] = Depends(auth.get_current_user_optional)
 ):
     try:
         from ai_service import chat_with_data
