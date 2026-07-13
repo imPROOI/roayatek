@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   AreaChart, Area, PieChart, Pie, Cell,
@@ -15,6 +15,8 @@ import { StatusStrip }        from "../components/StatusStrip";
 import { RadarSection }       from "../components/RadarSection";
 import { DataSummaryPanel }   from "../components/DataSummaryPanel";
 import { ActivityTimeline }   from "../components/ActivityTimeline";
+import { ExportPdfButton }    from "../components/ExportPdfButton";
+import { generateAnalystReport } from "../utils/reportGenerator";
 
 /* ── Fallback mock data ──────────────────────────────────── */
 const FALLBACK_AREA = [
@@ -175,6 +177,13 @@ export default function Dashboard() {
     : undefined;
 
 
+  // ── Build analyst report ─────────────────────────────────
+  const analystReport = useMemo(() => generateAnalystReport({
+    dataSummary: dataSummary as Record<string, unknown> | null,
+    aiInsights: aiInsights as Parameters<typeof generateAnalystReport>[0]["aiInsights"],
+    kpis: displayKpis.map(k => ({ title: k.title, value: k.value, trend: k.trend, trendUp: k.trendUp ?? true })),
+  }), [dataSummary, aiInsights, displayKpis]);
+
   return (
     <div
       className="dashboard-layout"
@@ -246,15 +255,18 @@ export default function Dashboard() {
                   لوحة قيادة متكاملة تمنحك رؤية كاملة لبياناتك من كل الزوايا.
                 </p>
               </div>
-              <span
-                style={{
-                  fontSize: "var(--text-xs)",
-                  color: "var(--color-fg-muted)",
-                  fontWeight: 600,
-                }}
-              >
-                {areaChart ? "من البيانات المرفوعة" : "بيانات عشوائية"}
-              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: "var(--space-4)" }}>
+                <span
+                  style={{
+                    fontSize: "var(--text-xs)",
+                    color: "var(--color-fg-muted)",
+                    fontWeight: 600,
+                  }}
+                >
+                  {areaChart ? "من البيانات المرفوعة" : "بيانات عشوائية"}
+                </span>
+                <ExportPdfButton report={analystReport} />
+              </div>
             </div>
 
             {/* ── AI Insights ── */}
@@ -305,7 +317,7 @@ export default function Dashboard() {
             >
               {/* Area chart */}
               <ChartCard label={areaLabel} title={areaTitle}>
-                <div className="chart-area-height" style={{ height: "280px", width: "100%", direction: "ltr" }}>
+                <div id="chart-area" className="chart-area-height" style={{ height: "280px", width: "100%", direction: "ltr" }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={areaData} margin={{ top: 4, right: 0, bottom: 0, left: -16 }}>
                       <defs>
@@ -339,7 +351,7 @@ export default function Dashboard() {
             >
               {/* Donut chart */}
               <ChartCard label={pieLabel} title={pieTitle}>
-                <div style={{ height: "200px", width: "100%", direction: "ltr" }}>
+                <div id="chart-pie" style={{ height: "200px", width: "100%", direction: "ltr" }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie data={pieData} cx="50%" cy="50%" innerRadius={60} outerRadius={78} paddingAngle={2} dataKey="value" stroke="none">
