@@ -83,11 +83,14 @@ export default function Home() {
     formData.append("file", file);
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const token = localStorage.getItem("token");
+      
       const response = await fetch(`${apiUrl}/upload`, {
         method: "POST",
         headers: { 
           "X-API-Key": apiKey,
-          "X-AI-Provider": aiProvider
+          "X-AI-Provider": aiProvider,
+          ...(token ? { "Authorization": `Bearer ${token}` } : {})
         },
         body: formData,
       });

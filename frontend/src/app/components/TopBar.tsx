@@ -106,6 +106,36 @@ export function TopBar({ onSearch }: TopBarProps) {
         >
           تصدير
         </button>
+
+        <button
+          onClick={() => {
+            const token = localStorage.getItem("token");
+            if (token) {
+              localStorage.removeItem("token");
+              window.location.href = "/";
+            } else {
+              window.location.href = "/login";
+            }
+          }}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "var(--space-2)",
+            padding: "6px 16px",
+            background: "transparent",
+            color: "var(--color-fg)",
+            fontFamily: "var(--font-sans)",
+            fontSize: "var(--text-xs)",
+            fontWeight: 600,
+            textTransform: "uppercase",
+            letterSpacing: "0.06em",
+            border: "1px solid var(--color-border)",
+            cursor: "pointer",
+            transition: "border-color var(--duration-base) var(--ease)",
+          }}
+        >
+          {typeof window !== "undefined" && localStorage.getItem("token") ? "خروج" : "دخول"}
+        </button>
       </div>
     </header>
   );
