@@ -6,6 +6,7 @@ import { LayoutDashboard, TableProperties, Settings as SettingsIcon, X, BookOpen
 import { useState, useEffect } from "react";
 import { ProviderSelect } from "./ProviderSelect";
 import { ThemeToggle } from "./ThemeToggle";
+import { useAuth } from "../context/AuthContext";
 
 const NAV_ITEMS = [
   { href: "/dashboard", icon: LayoutDashboard, label: "لوحة التحكم" },
@@ -20,9 +21,13 @@ interface SidebarProps {
   userPlan?: string;
 }
 
-export function Sidebar({ userName = "مستخدم", userPlan = "النسخة المجانية" }: SidebarProps) {
+export function Sidebar({ userPlan = "النسخة المجانية" }: SidebarProps) {
   const pathname = usePathname();
-  const initials = "مس"; // "مستخدم" initials
+  const { userEmail } = useAuth();
+  
+  const displayEmail = userEmail || "مستخدم";
+  const userName = displayEmail.split('@')[0];
+  const initials = userName.substring(0, 2).toUpperCase();
   
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [apiKey, setApiKey] = useState("");
