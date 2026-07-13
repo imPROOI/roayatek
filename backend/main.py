@@ -29,7 +29,7 @@ app = FastAPI(title="رؤيتك — API", version="1.0")
 # Setup CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # Allow all origins for development
+    allow_origins=["http://localhost:3000", "https://roayatek.vercel.app"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
