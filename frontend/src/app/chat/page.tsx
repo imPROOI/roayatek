@@ -1,0 +1,253 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import { TopBar } from "../components/TopBar";
+import { Sidebar } from "../components/Sidebar";
+import { Send, Bot, User, Loader2 } from "lucide-react";
+
+interface Message {
+  role: "user" | "model";
+  content: string;
+}
+
+export default function ChatPage() {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [apiKey, setApiKey] = useState("");
+  const [aiProvider, setAiProvider] = useState("gemini");
+  const [summary, setSummary] = useState<any>(null);
+  
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Load state from local storage
+    const storedKey = localStorage.getItem("userApiKey");
+    const storedProvider = localStorage.getItem("aiProvider") || "gemini";
+    const storedSummary = localStorage.getItem("dataSummary");
+    
+    if (storedKey) setApiKey(storedKey);
+    setAiProvider(storedProvider);
+    if (storedSummary) {
+      try {
+        setSummary(JSON.parse(storedSummary));
+      } catch (e) {}
+    }
+    
+    // Initial welcome message
+    setMessages([
+      {
+        role: "model",
+        content: "مرحباً! أنا المساعد الذكي الخاص ببياناتك. لقد اطلعت على ملخص بياناتك، كيف يمكنني مساعدتك في تحليلها اليوم؟"
+      }
+    ]);
+  }, []);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  const handleSend = async () => {
+    if (!input.trim() || !apiKey || !summary) return;
+
+    const userMsg: Message = { role: "user", content: input };
+    const newMessages = [...messages, userMsg];
+    setMessages(newMessages);
+    setInput("");
+    setLoading(true);
+
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const response = await fetch(`${apiUrl}/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-API-Key": apiKey,
+          "X-AI-Provider": aiProvider,
+        },
+        body: JSON.stringify({
+          messages: newMessages,
+          summary: summary,
+        }),
+      });
+
+      if (!response.ok) throw new Error("Network response was not ok");
+      
+      const data = await response.json();
+      setMessages([...newMessages, { role: "model", content: data.response }]);
+    } catch (error) {
+      console.error("Chat error:", error);
+      setMessages([...newMessages, { role: "model", content: "عذراً، حدث خطأ أثناء الاتصال بالخادم. تأكد من صحة مفتاح API الخاص بك وأن الخادم يعمل." }]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div style={{ display: "flex", height: "100vh", background: "var(--color-bg)", overflow: "hidden" }}>
+      <Sidebar />
+      <main style={{ flex: 1, display: "flex", flexDirection: "column", height: "100vh", overflow: "hidden" }}>
+        <TopBar />
+        
+        <div style={{ 
+          flex: 1, 
+          display: "flex", 
+          flexDirection: "column",
+          maxWidth: "800px",
+          margin: "0 auto",
+          width: "100%",
+          padding: "var(--space-8)",
+          height: "calc(100vh - 56px)"
+        }}>
+          
+          <div style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: "var(--space-6)",
+            borderBottom: "1px solid var(--color-border)",
+            paddingBottom: "var(--space-4)"
+          }}>
+            <div>
+              <h1 style={{ fontFamily: "var(--font-serif)", fontSize: "var(--text-2xl)", fontWeight: 700, marginBottom: "4px" }}>
+                المحادثة الذكية
+              </h1>
+              <p style={{ fontSize: "var(--text-sm)", color: "var(--color-fg-muted)" }}>
+                تحدث مع بياناتك مباشرة واسأل عن أي تفاصيل أو اتجاهات.
+              </p>
+            </div>
+            {!apiKey && (
+              <span style={{ fontSize: "var(--text-xs)", color: "#ef4444", background: "#fef2f2", padding: "4px 8px", borderRadius: "4px" }}>
+                مفتاح API مفقود
+              </span>
+            )}
+          </div>
+
+          <div style={{ 
+            flex: 1, 
+            overflowY: "auto", 
+            display: "flex", 
+            flexDirection: "column", 
+            gap: "var(--space-6)",
+            paddingRight: "var(--space-2)",
+            marginBottom: "var(--space-6)"
+          }}>
+            {messages.map((msg, idx) => (
+              <div key={idx} style={{ 
+                display: "flex", 
+                gap: "var(--space-4)",
+                alignItems: "flex-start",
+                flexDirection: msg.role === "user" ? "row-reverse" : "row"
+              }}>
+                <div style={{
+                  width: "36px",
+                  height: "36px",
+                  borderRadius: "50%",
+                  background: msg.role === "user" ? "var(--color-fg)" : "var(--color-surface)",
+                  border: msg.role === "model" ? "1px solid var(--color-border)" : "none",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: msg.role === "user" ? "var(--color-bg)" : "var(--color-fg)",
+                  flexShrink: 0
+                }}>
+                  {msg.role === "user" ? <User size={18} /> : <Bot size={18} />}
+                </div>
+                
+                <div style={{
+                  background: msg.role === "user" ? "var(--color-surface)" : "transparent",
+                  border: msg.role === "user" ? "1px solid var(--color-border)" : "none",
+                  padding: msg.role === "user" ? "12px 16px" : "8px 0",
+                  borderRadius: "12px",
+                  borderTopRightRadius: msg.role === "user" ? 0 : "12px",
+                  borderTopLeftRadius: msg.role === "model" ? 0 : "12px",
+                  maxWidth: "85%",
+                  fontSize: "var(--text-sm)",
+                  lineHeight: 1.6,
+                  color: "var(--color-fg)",
+                  whiteSpace: "pre-wrap",
+                }}>
+                  {msg.content}
+                </div>
+              </div>
+            ))}
+            {loading && (
+              <div style={{ display: "flex", gap: "var(--space-4)", alignItems: "flex-start" }}>
+                <div style={{
+                  width: "36px", height: "36px", borderRadius: "50%",
+                  background: "var(--color-surface)", border: "1px solid var(--color-border)",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  color: "var(--color-fg)", flexShrink: 0
+                }}>
+                  <Bot size={18} />
+                </div>
+                <div style={{ padding: "8px 0", color: "var(--color-fg-muted)", display: "flex", alignItems: "center", gap: "8px" }}>
+                  <Loader2 size={16} className="animate-spin" /> يفكر...
+                </div>
+              </div>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          <div style={{ 
+            position: "relative",
+            background: "var(--color-surface)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "12px",
+            padding: "8px 12px",
+            display: "flex",
+            alignItems: "flex-end",
+            gap: "12px"
+          }}>
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend();
+                }
+              }}
+              placeholder={summary ? "اسأل سؤالاً عن بياناتك..." : "يرجى رفع بيانات أولاً للبدء في المحادثة."}
+              disabled={!summary || loading}
+              style={{
+                flex: 1,
+                background: "transparent",
+                border: "none",
+                outline: "none",
+                fontSize: "var(--text-sm)",
+                color: "var(--color-fg)",
+                resize: "none",
+                fontFamily: "inherit",
+                minHeight: "24px",
+                maxHeight: "120px",
+                padding: "4px 0"
+              }}
+              rows={1}
+            />
+            <button
+              onClick={handleSend}
+              disabled={!input.trim() || loading || !summary}
+              style={{
+                background: input.trim() ? "var(--color-fg)" : "var(--color-border)",
+                color: "var(--color-bg)",
+                border: "none",
+                width: "32px",
+                height: "32px",
+                borderRadius: "8px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: input.trim() ? "pointer" : "not-allowed",
+                transition: "all 0.2s ease"
+              }}
+            >
+              <Send size={16} style={{ marginLeft: "-2px" }} />
+            </button>
+          </div>
+
+        </div>
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,15 @@
+fastapi
+uvicorn
+pandas
+numpy
+python-multipart
+openpyxl
+google-genai
+pydantic
+python-dotenv
+openai
+anthropic
+sqlalchemy
+psycopg2-binary
+passlib[bcrypt]
+python-jose[cryptography]
