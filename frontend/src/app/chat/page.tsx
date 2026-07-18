@@ -17,6 +17,10 @@ export default function ChatPage() {
   const [apiKey, setApiKey] = useState("");
   const [aiProvider, setAiProvider] = useState("gemini");
   const [summary, setSummary] = useState<any>(null);
+  const [suggestedQuestions, setSuggestedQuestions] = useState<string[]>([]);
+  const [sessionId, setSessionId] = useState<number | null>(null);
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [fileId, setFileId] = useState<number | null>(null);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -25,6 +29,7 @@ export default function ChatPage() {
     const storedKey = localStorage.getItem("userApiKey");
     const storedProvider = localStorage.getItem("aiProvider") || "gemini";
     const storedSummary = localStorage.getItem("dataSummary");
+    const storedInsights = localStorage.getItem("aiInsights");
     
     if (storedKey) setApiKey(storedKey);
     setAiProvider(storedProvider);
@@ -32,6 +37,21 @@ export default function ChatPage() {
       try {
         setSummary(JSON.parse(storedSummary));
       } catch (e) {}
+    }
+    if (storedInsights) {
+      try {
+        const parsedInsights = JSON.parse(storedInsights);
+        if (parsedInsights.suggested_questions) {
+          setSuggestedQuestions(parsedInsights.suggested_questions);
+        }
+      } catch (e) {}
+    }
+
+    const storedFileId = localStorage.getItem("fileId");
+    if (storedFileId) {
+      const fId = Number(storedFileId);
+      setFileId(fId);
+      loadSessions(fId);
     }
     
     // Initial welcome message
@@ -47,13 +67,41 @@ export default function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const handleSend = async () => {
-    if (!input.trim() || !apiKey || !summary) return;
+  const loadSessions = async (fId: number) => {
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const res = await fetch(`${apiUrl}/projects/${fId}/sessions`);
+      if (res.ok) {
+        const data = await res.json();
+        setSessions(data);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
-    const userMsg: Message = { role: "user", content: input };
+  const loadSessionMessages = async (sId: number) => {
+    try {
+      setSessionId(sId);
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const res = await fetch(`${apiUrl}/sessions/${sId}/messages`);
+      if (res.ok) {
+        const data = await res.json();
+        setMessages(data.map((m: any) => ({ role: m.role, content: m.content })));
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleSend = async (textToSend?: string) => {
+    const text = textToSend || input;
+    if (!text.trim() || !apiKey || !summary) return;
+
+    const userMsg: Message = { role: "user", content: text };
     const newMessages = [...messages, userMsg];
     setMessages(newMessages);
-    setInput("");
+    if (!textToSend) setInput("");
     setLoading(true);
 
     try {
@@ -71,6 +119,8 @@ export default function ChatPage() {
         body: JSON.stringify({
           messages: newMessages,
           summary: summary,
+          session_id: sessionId,
+          file_id: fileId
         }),
       });
 
@@ -78,6 +128,11 @@ export default function ChatPage() {
       
       const data = await response.json();
       setMessages([...newMessages, { role: "model", content: data.response }]);
+      
+      if (data.session_id && !sessionId) {
+        setSessionId(data.session_id);
+        if (fileId) loadSessions(fileId);
+      }
     } catch (error) {
       console.error("Chat error:", error);
       setMessages([...newMessages, { role: "model", content: "عذراً، حدث خطأ أثناء الاتصال بالخادم. تأكد من صحة مفتاح API الخاص بك وأن الخادم يعمل." }]);
@@ -92,16 +147,52 @@ export default function ChatPage() {
       <main style={{ flex: 1, display: "flex", flexDirection: "column", height: "100vh", overflow: "hidden" }}>
         <TopBar />
         
-        <div style={{ 
-          flex: 1, 
-          display: "flex", 
-          flexDirection: "column",
-          maxWidth: "800px",
-          margin: "0 auto",
-          width: "100%",
-          padding: "var(--space-8)",
-          height: "calc(100vh - 56px)"
-        }}>
+        <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
+          {/* Sessions Panel */}
+          <div style={{
+            width: "250px",
+            borderLeft: "1px solid var(--color-border)",
+            background: "var(--color-surface)",
+            padding: "var(--space-4)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "var(--space-2)",
+            overflowY: "auto"
+          }}>
+            <button 
+              onClick={() => {
+                setSessionId(null);
+                setMessages([{ role: "model", content: "مرحباً! أنا المساعد الذكي الخاص ببياناتك. لقد اطلعت على ملخص بياناتك، كيف يمكنني مساعدتك في تحليلها اليوم؟" }]);
+              }}
+              style={{
+                width: "100%", padding: "8px", background: "var(--color-fg)", color: "var(--color-bg)", borderRadius: "6px", fontSize: "var(--text-sm)", cursor: "pointer", border: "none"
+              }}>
+              + محادثة جديدة
+            </button>
+            <div style={{ fontSize: "var(--text-xs)", color: "var(--color-fg-muted)", marginTop: "12px", marginBottom: "8px", fontWeight: 600 }}>المحادثات السابقة</div>
+            {sessions.map(s => (
+              <button 
+                key={s.id}
+                onClick={() => loadSessionMessages(s.id)}
+                style={{
+                  width: "100%", textAlign: "right", padding: "8px", background: sessionId === s.id ? "var(--color-border)" : "transparent", color: "var(--color-fg)", borderRadius: "6px", fontSize: "var(--text-sm)", border: "none", cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"
+                }}>
+                {s.title}
+              </button>
+            ))}
+          </div>
+
+          {/* Chat Panel */}
+          <div style={{ 
+            flex: 1, 
+            display: "flex", 
+            flexDirection: "column",
+            maxWidth: "800px",
+            margin: "0 auto",
+            width: "100%",
+            padding: "var(--space-8)",
+            height: "calc(100vh - 56px)"
+          }}>
           
           <div style={{
             display: "flex",
@@ -192,6 +283,49 @@ export default function ChatPage() {
             <div ref={messagesEndRef} />
           </div>
 
+          {/* Suggested Questions */}
+          {messages.length === 1 && suggestedQuestions.length > 0 && (
+            <div style={{ 
+              display: "flex", 
+              gap: "8px", 
+              marginBottom: "16px",
+              flexWrap: "wrap"
+            }}>
+              {suggestedQuestions.map((q, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => handleSend(q)}
+                  disabled={loading}
+                  style={{
+                    background: "var(--color-surface)",
+                    border: "1px solid var(--color-border)",
+                    color: "var(--color-fg-muted)",
+                    padding: "6px 12px",
+                    borderRadius: "16px",
+                    fontSize: "var(--text-xs)",
+                    cursor: loading ? "not-allowed" : "pointer",
+                    transition: "all 0.2s ease",
+                    fontFamily: "var(--font-sans)",
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!loading) {
+                      e.currentTarget.style.borderColor = "var(--color-fg)";
+                      e.currentTarget.style.color = "var(--color-fg)";
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!loading) {
+                      e.currentTarget.style.borderColor = "var(--color-border)";
+                      e.currentTarget.style.color = "var(--color-fg-muted)";
+                    }
+                  }}
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div style={{ 
             position: "relative",
             background: "var(--color-surface)",
@@ -229,7 +363,7 @@ export default function ChatPage() {
               rows={1}
             />
             <button
-              onClick={handleSend}
+              onClick={() => handleSend()}
               disabled={!input.trim() || loading || !summary}
               style={{
                 background: input.trim() ? "var(--color-fg)" : "var(--color-border)",
@@ -249,6 +383,7 @@ export default function ChatPage() {
             </button>
           </div>
 
+        </div>
         </div>
       </main>
     </div>

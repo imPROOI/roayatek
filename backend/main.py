@@ -8,12 +8,15 @@ import os
 import shutil
 import uuid
 import re
+import pandas as pd
 from dotenv import load_dotenv
+load_dotenv()
+
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from sqlalchemy.orm import Session
 
-from data_cleaner import clean_and_summarize
+from data_cleaner import clean_and_summarize, analyze_file, clean_with_strategy
 from ai_service import generate_insights_from_schema
 
 import database
@@ -21,7 +24,6 @@ import models
 import auth
 from fastapi.security import OAuth2PasswordRequestForm
 
-load_dotenv()
 
 # Create tables if they don't exist
 models.Base.metadata.create_all(bind=database.engine)
@@ -144,17 +146,22 @@ async def upload_file(
         # Non-blocking execution of data cleaner
         cleaned_df, summary, chart_data = await run_in_threadpool(clean_and_summarize, saved_path, file.filename)
         
+        # Save the cleaned DataFrame for later download
+        cleaned_csv_path = os.path.join(UPLOAD_DIR, f"{uuid.uuid4().hex}_cleaned.csv")
+        await run_in_threadpool(lambda: cleaned_df.to_csv(cleaned_csv_path, index=False))
+        
         # Generate AI insights using AI Provider
         # Also run this in threadpool just in case the AI SDK makes synchronous network calls
         ai_insights = await run_in_threadpool(generate_insights_from_schema, summary, x_api_key, x_ai_provider)
         
-        # Optionally, save file record to database (without project_id for anonymous uploads currently)
+        # Save file record to database
         new_upload = models.UploadedFile(
             filename=file.filename,
             file_path=saved_path,
             file_size=file_size,
             mime_type=file.content_type,
-            status="processed"
+            status="processed",
+            cleaned_path=cleaned_csv_path,
         )
         db.add(new_upload)
         db.commit()
@@ -172,29 +179,266 @@ async def upload_file(
         raise HTTPException(status_code=500, detail="An unexpected error occurred during processing.")
 
 
-class ChatMessage(BaseModel):
+# --- Download cleaned data ---
+@app.get("/download/{file_id}")
+async def download_cleaned_file(
+    file_id: int,
+    format: str = "csv",
+    db: Session = Depends(database.get_db),
+):
+    """
+    Download the cleaned version of an uploaded file.
+    Supported formats: csv, xlsx
+    """
+    upload = db.query(models.UploadedFile).filter(models.UploadedFile.id == file_id).first()
+    if not upload:
+        raise HTTPException(status_code=404, detail="الملف غير موجود")
+    
+    cleaned_path = getattr(upload, 'cleaned_path', None)
+    if not cleaned_path or not os.path.exists(cleaned_path):
+        raise HTTPException(status_code=404, detail="الملف المنظف غير متاح")
+    
+    # Read the cleaned CSV
+    df = pd.read_csv(cleaned_path)
+    
+    safe_name = os.path.splitext(upload.filename)[0]
+    
+    if format.lower() == "xlsx":
+        import io
+        buffer = io.BytesIO()
+        df.to_excel(buffer, index=False, engine="openpyxl")
+        buffer.seek(0)
+        return Response(
+            content=buffer.read(),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{safe_name}_cleaned.xlsx"'}
+        )
+    else:
+        csv_content = df.to_csv(index=False)
+        return Response(
+            content=csv_content.encode("utf-8-sig"),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{safe_name}_cleaned.csv"'}
+        )
+
+
+# --- Interactive Cleaning Endpoints ---
+@app.post("/analyze")
+async def analyze_uploaded_file(
+    file: UploadFile = File(...),
+    db: Session = Depends(database.get_db),
+):
+    """
+    Phase 1: Upload a file and get a pre-cleaning analysis report
+    showing column stats and suggested cleaning strategies.
+    """
+    if not file.filename.endswith(('.csv', '.xls', '.xlsx')):
+        raise HTTPException(status_code=400, detail="Only CSV and Excel files are supported")
+    
+    try:
+        MAX_SIZE = 50 * 1024 * 1024
+        file_size = 0
+        ext = os.path.splitext(file.filename)[1]
+        unique_filename = f"{uuid.uuid4().hex}{ext}"
+        saved_path = os.path.join(UPLOAD_DIR, unique_filename)
+        
+        with open(saved_path, "wb") as buffer:
+            while chunk := file.file.read(1024 * 1024):
+                file_size += len(chunk)
+                if file_size > MAX_SIZE:
+                    os.remove(saved_path)
+                    raise HTTPException(status_code=413, detail="File size exceeds 50MB.")
+                buffer.write(chunk)
+        
+        # Run analysis in threadpool
+        analysis = await run_in_threadpool(analyze_file, saved_path, file.filename)
+        
+        # Save file record (pending status — not cleaned yet)
+        new_upload = models.UploadedFile(
+            filename=file.filename,
+            file_path=saved_path,
+            file_size=file_size,
+            mime_type=file.content_type,
+            status="pending",
+        )
+        db.add(new_upload)
+        db.commit()
+        db.refresh(new_upload)
+        
+        return JSONResponse(content={
+            "file_id": new_upload.id,
+            "analysis": analysis,
+        })
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Analysis error: {e}")
+        raise HTTPException(status_code=500, detail="خطأ أثناء تحليل الملف")
+
+
+class CleanRequest(BaseModel):
+    file_id: int
+    strategies: Dict[str, str]
+    column_renames: Optional[Dict[str, str]] = None
+    api_key: Optional[str] = None
+    ai_provider: Optional[str] = "gemini"
+
+@app.post("/clean")
+async def clean_file_with_strategies(
+    request: CleanRequest,
+    x_api_key: str = Header(None),
+    x_ai_provider: str = Header("gemini"),
+    db: Session = Depends(database.get_db),
+):
+    """
+    Phase 2: Apply user-chosen cleaning strategies and return
+    the summary, chart data, and AI insights.
+    """
+    upload = db.query(models.UploadedFile).filter(models.UploadedFile.id == request.file_id).first()
+    if not upload:
+        raise HTTPException(status_code=404, detail="الملف غير موجود")
+    
+    try:
+        # Apply custom cleaning
+        cleaned_df, summary, chart_data = await run_in_threadpool(
+            clean_with_strategy,
+            upload.file_path,
+            upload.filename,
+            request.strategies,
+            request.column_renames,
+        )
+        
+        # Save cleaned file
+        cleaned_csv_path = os.path.join(UPLOAD_DIR, f"{uuid.uuid4().hex}_cleaned.csv")
+        await run_in_threadpool(lambda: cleaned_df.to_csv(cleaned_csv_path, index=False))
+        
+        # Update database record
+        upload.cleaned_path = cleaned_csv_path
+        upload.status = "processed"
+        db.commit()
+        
+        # Generate AI insights
+        active_key = x_api_key or request.api_key or ""
+        active_provider = x_ai_provider or request.ai_provider or "gemini"
+        ai_insights = await run_in_threadpool(
+            generate_insights_from_schema, summary, active_key, active_provider
+        )
+        
+        return JSONResponse(content={
+            "message": "تم التنظيف بنجاح",
+            "file_id": upload.id,
+            "summary": summary,
+            "ai_insights": ai_insights,
+            "chart_data": chart_data,
+        })
+    except Exception as e:
+        print(f"Clean error: {e}")
+        raise HTTPException(status_code=500, detail="خطأ أثناء تنظيف الملف")
+
+
+class ChatMessageItem(BaseModel):
     role: str
     content: str
 
 class ChatRequest(BaseModel):
-    messages: List[ChatMessage]
+    messages: List[ChatMessageItem]
     summary: Dict[str, Any]
+    session_id: Optional[int] = None
+    file_id: Optional[int] = None
 
 @app.post("/chat")
 async def chat_endpoint(
     request: ChatRequest,
     x_api_key: str = Header(...),
     x_ai_provider: str = Header("gemini"),
-    current_user: Optional[models.User] = Depends(auth.get_current_user_optional)
+    current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
+    db: Session = Depends(database.get_db)
 ):
     try:
         from ai_service import chat_with_data
         msgs = [{"role": m.role, "content": m.content} for m in request.messages]
         reply = await run_in_threadpool(chat_with_data, request.summary, msgs, x_api_key, x_ai_provider)
-        return {"response": reply}
+        
+        session_id = request.session_id
+        if request.file_id:
+            if not session_id:
+                new_session = models.ChatSession(
+                    file_id=request.file_id,
+                    title=request.messages[0].content[:50] + "..." if request.messages else "محادثة جديدة"
+                )
+                db.add(new_session)
+                db.commit()
+                db.refresh(new_session)
+                session_id = new_session.id
+            
+            if request.messages:
+                user_msg = request.messages[-1]
+                if user_msg.role == "user":
+                    db.add(models.ChatMessage(session_id=session_id, role="user", content=user_msg.content))
+            
+            db.add(models.ChatMessage(session_id=session_id, role="assistant", content=reply))
+            db.commit()
+
+        return {"response": reply, "session_id": session_id}
     except Exception as e:
         print(f"Chat error: {e}")
         raise HTTPException(status_code=500, detail="Error generating chat response")
+
+
+@app.get("/projects")
+async def get_projects(db: Session = Depends(database.get_db)):
+    """Return all uploaded files as projects."""
+    files = db.query(models.UploadedFile).order_by(models.UploadedFile.created_at.desc()).all()
+    return [{"id": f.id, "filename": f.filename, "created_at": f.created_at, "status": f.status} for f in files]
+
+
+@app.get("/projects/{file_id}/sessions")
+async def get_sessions(file_id: int, db: Session = Depends(database.get_db)):
+    sessions = db.query(models.ChatSession).filter(models.ChatSession.file_id == file_id).order_by(models.ChatSession.created_at.desc()).all()
+    return [{"id": s.id, "title": s.title, "created_at": s.created_at} for s in sessions]
+
+
+@app.get("/sessions/{session_id}/messages")
+async def get_messages(session_id: int, db: Session = Depends(database.get_db)):
+    messages = db.query(models.ChatMessage).filter(models.ChatMessage.session_id == session_id).order_by(models.ChatMessage.created_at.asc()).all()
+    return [{"id": m.id, "role": m.role, "content": m.content, "created_at": m.created_at} for m in messages]
+
+
+class ChartBuilderRequest(BaseModel):
+    file_id: int
+    x_column: str
+    y_column: Optional[str] = None
+    chart_type: str = "bar"
+    aggregation: str = "sum"
+
+@app.post("/chart-data")
+async def get_custom_chart_data(
+    request: ChartBuilderRequest,
+    current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
+    db: Session = Depends(database.get_db)
+):
+    try:
+        from data_cleaner import build_custom_chart
+        
+        upload = db.query(models.UploadedFile).filter(models.UploadedFile.id == request.file_id).first()
+        
+        if not upload:
+            raise HTTPException(status_code=404, detail="File not found")
+            
+        file_to_use = upload.cleaned_path if upload.cleaned_path and os.path.exists(upload.cleaned_path) else upload.file_path
+        
+        chart_data = await run_in_threadpool(
+            build_custom_chart,
+            file_to_use,
+            request.x_column,
+            request.y_column,
+            request.chart_type,
+            request.aggregation
+        )
+        return chart_data
+    except Exception as e:
+        print(f"Chart builder error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 if __name__ == "__main__":

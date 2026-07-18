@@ -18,8 +18,24 @@ CREATE TABLE uploaded_files (
     project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
     filename VARCHAR(255) NOT NULL,
     file_path VARCHAR(255) NOT NULL,
+    cleaned_path VARCHAR(255),
     file_size INTEGER NOT NULL,
     mime_type VARCHAR(100),
     status VARCHAR(50) DEFAULT 'pending',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE chat_sessions (
+    id SERIAL PRIMARY KEY,
+    file_id INTEGER REFERENCES uploaded_files(id) ON DELETE CASCADE,
+    title VARCHAR(255) NOT NULL DEFAULT 'محادثة جديدة',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE chat_messages (
+    id SERIAL PRIMARY KEY,
+    session_id INTEGER REFERENCES chat_sessions(id) ON DELETE CASCADE,
+    role VARCHAR(50) NOT NULL,
+    content TEXT NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );

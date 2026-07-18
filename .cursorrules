@@ -1,0 +1,11 @@
+# Cursor Rules for Roayatek Project
+
+Please read the complete instructions and system architecture in [AI_GUIDE.md](file:///c:/Users/gknow/Desktop/AiDataAnal/AI_GUIDE.md) at the root of this project before editing code.
+
+## Key Directives:
+1. **Language**: All user-facing text, charts, metrics, and chat outputs must be in **Arabic (العربية)**.
+2. **Environment Variables**: Call `load_dotenv()` before importing database or auth modules to prevent environment variable mismatch issues.
+3. **Database Fallback**: The app supports SQLite locally and PostgreSQL in production. Ensure engine configurations keep the `check_same_thread: False` option for SQLite connections.
+4. **Non-blocking Operations**: Use `run_in_threadpool` in FastAPI for heavy tasks (such as pandas reading/writing or external LLM API calls).
+5. **Types**: Ensure functions have correct python type annotations and Next.js complies with standard TypeScript settings.
+6. **Arabic Typography & PDF**: Never apply custom `letterSpacing` (e.g. `0.1em`) to Arabic text elements (it breaks connected ligatures). Avoid generic `"serif"` or `"sans-serif"` in report layouts; use loaded variables like `var(--font-serif)` and `var(--font-sans)` to prevent character overlapping or dropped prefixes on canvas/PDF exports.

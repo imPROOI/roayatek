@@ -73,12 +73,12 @@ export const PdfReportView = React.forwardRef<HTMLDivElement, PdfReportViewProps
 
           {/* Logo + Tag */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "48px" }}>
-            <span style={{ fontFamily: "serif", fontSize: "28px", fontWeight: 700, letterSpacing: "-0.03em" }}>
+            <span style={{ fontFamily: "var(--font-serif)", fontSize: "28px", fontWeight: 700, letterSpacing: "normal" }}>
               رؤيتك
             </span>
             <span style={{
               fontSize: "10px", fontWeight: 600, textTransform: "uppercase",
-              letterSpacing: "0.15em", color: "rgba(255,255,255,0.5)",
+              letterSpacing: "normal", color: "rgba(255,255,255,0.5)",
               border: "1px solid rgba(255,255,255,0.15)",
               padding: "4px 10px",
             }}>
@@ -87,11 +87,11 @@ export const PdfReportView = React.forwardRef<HTMLDivElement, PdfReportViewProps
           </div>
 
           <h1 style={{
-            fontFamily: "serif",
+            fontFamily: "var(--font-serif)",
             fontSize: "36px",
             fontWeight: 700,
             lineHeight: 1.15,
-            letterSpacing: "-0.02em",
+            letterSpacing: "normal",
             marginBottom: "16px",
             maxWidth: "500px",
           }}>
@@ -126,7 +126,7 @@ export const PdfReportView = React.forwardRef<HTMLDivElement, PdfReportViewProps
               <span style={{ fontWeight: 700, fontSize: "15px", color: qColor }}>{report.qualityScore}</span>
             </div>
             <div>
-              <div style={{ fontSize: "11px", color: "#737373", textTransform: "uppercase", letterSpacing: "0.1em", fontWeight: 600 }}>
+              <div style={{ fontSize: "11px", color: "#737373", textTransform: "uppercase", letterSpacing: "normal", fontWeight: 600 }}>
                 جودة البيانات
               </div>
               <div style={{ fontSize: "13px", fontWeight: 600, color: qColor }}>
@@ -144,7 +144,7 @@ export const PdfReportView = React.forwardRef<HTMLDivElement, PdfReportViewProps
             { label: "أعمدة محذوفة", value: report.droppedColumns.length },
           ].map(item => (
             <div key={item.label}>
-              <div style={{ fontSize: "10px", color: "#a3a3a3", textTransform: "uppercase", letterSpacing: "0.1em" }}>{item.label}</div>
+              <div style={{ fontSize: "10px", color: "#a3a3a3", textTransform: "uppercase", letterSpacing: "normal" }}>{item.label}</div>
               <div style={{ fontSize: "18px", fontWeight: 700, fontFamily: "monospace", color: "#0a0a0a" }}>{item.value}</div>
             </div>
           ))}
@@ -185,10 +185,10 @@ export const PdfReportView = React.forwardRef<HTMLDivElement, PdfReportViewProps
                     borderBottom: i < report.kpis.length - 2 ? "1px solid #e5e5e5" : "none",
                     background: i % 4 === 0 || i % 4 === 3 ? "#fafafa" : "#ffffff",
                   }}>
-                    <div style={{ fontSize: "10px", color: "#737373", textTransform: "uppercase", letterSpacing: "0.1em", fontWeight: 600, marginBottom: "8px" }}>
+                    <div style={{ fontSize: "10px", color: "#737373", textTransform: "uppercase", letterSpacing: "normal", fontWeight: 600, marginBottom: "8px" }}>
                       {kpi.title}
                     </div>
-                    <div style={{ fontSize: "28px", fontWeight: 700, fontFamily: "monospace", letterSpacing: "-0.02em", marginBottom: "8px" }}>
+                    <div style={{ fontSize: "28px", fontWeight: 700, fontFamily: "monospace", letterSpacing: "normal", marginBottom: "8px" }}>
                       {kpi.value}
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
@@ -215,7 +215,7 @@ export const PdfReportView = React.forwardRef<HTMLDivElement, PdfReportViewProps
               <div style={{ display: "flex", flexDirection: "column", gap: "24px", marginTop: "16px" }}>
                 {chartImages?.area && (
                   <div>
-                    <div style={{ fontSize: "10px", color: "#737373", fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "8px" }}>
+                    <div style={{ fontSize: "10px", color: "#737373", fontWeight: 600, letterSpacing: "normal", textTransform: "uppercase", marginBottom: "8px" }}>
                       مخطط الاتجاه الزمني
                     </div>
                     <img src={chartImages.area} alt="area chart" style={{ width: "100%", border: "1px solid #e5e5e5" }} />
@@ -224,7 +224,7 @@ export const PdfReportView = React.forwardRef<HTMLDivElement, PdfReportViewProps
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
                   {chartImages?.bar && (
                     <div>
-                      <div style={{ fontSize: "10px", color: "#737373", fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "8px" }}>
+                      <div style={{ fontSize: "10px", color: "#737373", fontWeight: 600, letterSpacing: "normal", textTransform: "uppercase", marginBottom: "8px" }}>
                         التوزيع الفئوي
                       </div>
                       <img src={chartImages.bar} alt="bar chart" style={{ width: "100%", border: "1px solid #e5e5e5" }} />
@@ -232,7 +232,7 @@ export const PdfReportView = React.forwardRef<HTMLDivElement, PdfReportViewProps
                   )}
                   {chartImages?.pie && (
                     <div>
-                      <div style={{ fontSize: "10px", color: "#737373", fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "8px" }}>
+                      <div style={{ fontSize: "10px", color: "#737373", fontWeight: 600, letterSpacing: "normal", textTransform: "uppercase", marginBottom: "8px" }}>
                         توزيع النسب
                       </div>
                       <img src={chartImages.pie} alt="pie chart" style={{ width: "100%", border: "1px solid #e5e5e5" }} />
@@ -291,7 +291,7 @@ export const PdfReportView = React.forwardRef<HTMLDivElement, PdfReportViewProps
                       <div style={{ display: "flex", gap: "10px", alignItems: "center", marginBottom: "6px" }}>
                         <span style={{ fontSize: "13px", fontWeight: 700 }}>{c.title}</span>
                         <span style={{
-                          fontSize: "9px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.1em",
+                          fontSize: "9px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "normal",
                           color: s.dot, border: `1px solid ${s.dot}`, padding: "1px 6px",
                         }}>
                           {s.label}
@@ -422,10 +422,10 @@ function SectionTitle({
         {number}
       </span>
       <h2 style={{
-        fontFamily: "serif",
+        fontFamily: "var(--font-serif)",
         fontSize: "16px",
         fontWeight: 700,
-        letterSpacing: "-0.01em",
+        letterSpacing: "normal",
         margin: 0,
         flex: 1,
       }}>

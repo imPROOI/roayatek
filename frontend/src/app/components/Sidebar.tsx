@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, TableProperties, Settings as SettingsIcon,
-  X, BookOpen, Upload, MessageSquare, Menu,
+  X, BookOpen, Upload, MessageSquare, Menu, BarChart2, Folder
 } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 import { ProviderSelect } from "./ProviderSelect";
@@ -14,7 +14,9 @@ import { useAuth } from "../context/AuthContext";
 const NAV_ITEMS = [
   { href: "/dashboard",    icon: LayoutDashboard,  label: "لوحة التحكم" },
   { href: "/data-summary", icon: TableProperties,  label: "ملخص البيانات" },
+  { href: "/chart-builder",icon: BarChart2,        label: "صانع المخططات" },
   { href: "/chat",         icon: MessageSquare,    label: "المحادثة" },
+  { href: "/projects",     icon: Folder,           label: "المشاريع" },
   { href: "/analyst-guide",icon: BookOpen,         label: "دليل المحلل" },
   { href: "/",             icon: Upload,           label: "رفع بيانات" },
 ];

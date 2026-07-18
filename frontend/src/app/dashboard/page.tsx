@@ -5,6 +5,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   AreaChart, Area, PieChart, Pie, Cell,
 } from "recharts";
+import { AlertTriangle } from "lucide-react";
 
 import { Sidebar }            from "../components/Sidebar";
 import { TopBar }             from "../components/TopBar";
@@ -16,7 +17,9 @@ import { RadarSection }       from "../components/RadarSection";
 import { DataSummaryPanel }   from "../components/DataSummaryPanel";
 import { ActivityTimeline }   from "../components/ActivityTimeline";
 import { ExportPdfButton }    from "../components/ExportPdfButton";
+import { ExportMenu }         from "../components/ExportMenu";
 import { generateAnalystReport } from "../utils/reportGenerator";
+import { exportChartAsPng }   from "../utils/exportChart";
 
 /* ── Fallback mock data ──────────────────────────────────── */
 const FALLBACK_AREA = [
@@ -86,7 +89,9 @@ export default function Dashboard() {
     row_count?: number;
     column_count?: number;
     numeric_stats?: Record<string, { sum: number; mean: number; min: number; max: number }>;
+    alerts?: { type: string; message: string }[];
   } | null>(null);
+  const [fileId, setFileId] = useState<number | null>(null);
 
   useEffect(() => {
     // Load AI insights
@@ -117,6 +122,12 @@ export default function Dashboard() {
     const savedSummary = localStorage.getItem("dataSummary");
     if (savedSummary) {
       try { setDataSummary(JSON.parse(savedSummary)); } catch { /* ignore */ }
+    }
+
+    // Load file ID for download endpoint
+    const savedFileId = localStorage.getItem("fileId");
+    if (savedFileId) {
+      try { setFileId(Number(savedFileId)); } catch { /* ignore */ }
     }
   }, []);
 
@@ -265,9 +276,38 @@ export default function Dashboard() {
                 >
                   {areaChart ? "من البيانات المرفوعة" : "بيانات عشوائية"}
                 </span>
+                <ExportMenu
+                  fileId={fileId}
+                  chartIds={[
+                    { id: "chart-area", name: "المخطط المساحي" },
+                    { id: "chart-pie", name: "المخطط الدائري" },
+                    { id: "chart-bar", name: "مخطط الأعمدة" },
+                  ]}
+                  onExportChartPng={(chartId, chartName) => exportChartAsPng(chartId, chartName)}
+                />
                 <ExportPdfButton report={analystReport} />
               </div>
             </div>
+
+            {/* ── Alerts ── */}
+            {dataSummary?.alerts && dataSummary.alerts.length > 0 && (
+              <div style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "var(--space-2)",
+                padding: "var(--space-4)",
+                backgroundColor: "rgba(245, 158, 11, 0.1)",
+                border: "1px solid var(--color-warning)",
+                borderRadius: "4px"
+              }}>
+                {dataSummary.alerts.map((alert, idx) => (
+                  <div key={idx} style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", color: "var(--color-warning)" }}>
+                    <AlertTriangle size={16} />
+                    <span style={{ fontSize: "var(--text-sm)", fontWeight: 500 }}>{alert.message}</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* ── AI Insights ── */}
             {aiInsights && (
@@ -311,7 +351,6 @@ export default function Dashboard() {
               className="charts-row-1"
               style={{
                 display: "grid",
-                gridTemplateColumns: "2fr 1fr",
                 gap: "var(--space-8)",
               }}
             >
@@ -345,7 +384,6 @@ export default function Dashboard() {
               className="charts-row-2"
               style={{
                 display: "grid",
-                gridTemplateColumns: "1fr 2fr",
                 gap: "var(--space-8)",
               }}
             >
@@ -389,7 +427,7 @@ export default function Dashboard() {
 
             {/* ── Bar Chart ── */}
             <ChartCard label={barLabel} title={barTitle}>
-              <div style={{ height: "220px", width: "100%", direction: "ltr" }}>
+              <div id="chart-bar" style={{ height: "220px", width: "100%", direction: "ltr" }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={barData} barSize={28} margin={{ top: 4, right: 0, bottom: 0, left: -16 }}>
                     <XAxis dataKey="name" tick={{ fill: "var(--color-fg-muted)", fontSize: 11 }} tickLine={false} axisLine={{ stroke: "var(--color-border)" }} />

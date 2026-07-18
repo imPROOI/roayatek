@@ -35,7 +35,8 @@ Return EXACTLY a JSON object with this structure:
   ],
   "insights": "string",
   "recommended_kpis": ["string"],
-  "trends": ["string"]
+  "trends": ["string"],
+  "suggested_questions": ["string"]
 }}
 Ensure exactly 3 kpis.
 """
@@ -60,7 +61,8 @@ Return EXACTLY a JSON object with this structure:
   ],
   "insights": "string",
   "recommended_kpis": ["string"],
-  "trends": ["string"]
+  "trends": ["string"],
+  "suggested_questions": ["string"]
 }}
 Ensure exactly 3 kpis. ONLY OUTPUT VALID JSON.
 """
@@ -83,7 +85,8 @@ Return EXACTLY a JSON object with this structure:
   ],
   "insights": "string",
   "recommended_kpis": ["string"],
-  "trends": ["string"]
+  "trends": ["string"],
+  "suggested_questions": ["string"]
 }}
 Ensure exactly 3 kpis. ONLY OUTPUT VALID JSON.
 """
@@ -118,8 +121,9 @@ Ensure exactly 3 kpis. ONLY OUTPUT VALID JSON.
                     "insights": types.Schema(type=types.Type.STRING, description="2-3 sentence analytical insight about the dataset."),
                     "recommended_kpis": types.Schema(type=types.Type.ARRAY, items=types.Schema(type=types.Type.STRING), description="4 recommended KPIs to track."),
                     "trends": types.Schema(type=types.Type.ARRAY, items=types.Schema(type=types.Type.STRING), description="3 notable data trends."),
+                    "suggested_questions": types.Schema(type=types.Type.ARRAY, items=types.Schema(type=types.Type.STRING), description="3 insightful questions the user could ask the AI about this data in Arabic."),
                 },
-                required=["kpis", "insights", "recommended_kpis", "trends"]
+                required=["kpis", "insights", "recommended_kpis", "trends", "suggested_questions"]
             )
 
             prompt = f"Analyze the following dataset summary:\n\n{json.dumps(schema_summary, ensure_ascii=False, indent=2)}\n\nProvide dynamic insights based on this specific data."
@@ -151,6 +155,7 @@ Ensure exactly 3 kpis. ONLY OUTPUT VALID JSON.
             "insights": result.get("insights", "No insights generated."),
             "recommended_kpis": result.get("recommended_kpis", [])[:4],
             "trends": result.get("trends", [])[:3],
+            "suggested_questions": result.get("suggested_questions", [])[:3],
         }
 
     except json.JSONDecodeError as e:
@@ -183,6 +188,7 @@ def _fallback_response(schema_summary: Dict[str, Any]) -> Dict[str, Any]:
         "insights": "أدخل مفتاح API صالح لفتح تحليلات مخصصة لبياناتك بواسطة الذكاء الاصطناعي.",
         "recommended_kpis": list(stats.keys())[:4] if stats else ["إجمالي الصفوف", "الأعمدة", "بيانات مفقودة", "قيم فريدة"],
         "trends": ["ارفع بياناتك مع مفتاح API لترى الاتجاهات"],
+        "suggested_questions": ["ما هي أبرز المؤشرات في هذه البيانات؟", "هل توجد قيم شاذة؟", "لخص لي أهم النتائج"],
     }
 
 def chat_with_data(schema_summary: Dict[str, Any], messages: list, api_key: str, ai_provider: str = "gemini") -> str:
