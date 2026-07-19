@@ -480,5 +480,5 @@ def build_custom_chart(
         "label": f"{y_column or 'COUNT'} BY {x_column} ({aggregation.upper()})",
         "title": f"Custom {chart_type.capitalize()} Chart",
         "data": data,
-        "colors": ["var(--color-fg)", "var(--color-fg-muted)", "var(--color-border-strong)", "#10b981", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6"]
+        "colors": ["#4f46e5", "#8b5cf6", "#ec4899", "#f43f5e", "#f59e0b", "#10b981", "#3b82f6", "#ef4444"]
     }

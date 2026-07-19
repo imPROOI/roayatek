@@ -163,8 +163,20 @@ async def upload_file(
         # Also run this in threadpool just in case the AI SDK makes synchronous network calls
         ai_insights = await run_in_threadpool(generate_insights_from_schema, summary, x_api_key, x_ai_provider)
         
+        # Link to user project if logged in
+        project_id = None
+        if current_user:
+            default_project = db.query(models.Project).filter(models.Project.user_id == current_user.id).first()
+            if not default_project:
+                default_project = models.Project(user_id=current_user.id, name="المشروع الافتراضي")
+                db.add(default_project)
+                db.commit()
+                db.refresh(default_project)
+            project_id = default_project.id
+            
         # Save file record to database
         new_upload = models.UploadedFile(
+            project_id=project_id,
             filename=file.filename,
             file_path=saved_path,
             file_size=file_size,
@@ -395,9 +407,19 @@ async def chat_endpoint(
 
 
 @app.get("/projects")
-async def get_projects(db: Session = Depends(database.get_db)):
-    """Return all uploaded files as projects."""
-    files = db.query(models.UploadedFile).order_by(models.UploadedFile.created_at.desc()).all()
+async def get_projects(
+    current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
+    db: Session = Depends(database.get_db)
+):
+    """Return uploaded files for the current user."""
+    if not current_user:
+        return []
+        
+    files = db.query(models.UploadedFile)\
+              .join(models.Project)\
+              .filter(models.Project.user_id == current_user.id)\
+              .order_by(models.UploadedFile.created_at.desc()).all()
+              
     return [{"id": f.id, "filename": f.filename, "created_at": f.created_at, "status": f.status} for f in files]
 
 

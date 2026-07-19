@@ -39,7 +39,7 @@ const FALLBACK_PIE = [
   { name: "جوال",  value: 300, pct: "30%" },
   { name: "جهاز لوحي",  value: 300, pct: "30%" },
 ];
-const FALLBACK_COLORS = ["var(--color-fg)", "var(--color-fg-muted)", "var(--color-border-strong)"];
+const FALLBACK_COLORS = ["#4f46e5", "#8b5cf6", "#ec4899", "#f43f5e", "#f59e0b"];
 
 const SPARK_DATA_1 = [3, 5, 4, 7, 6, 8, 9, 11, 10, 12];
 const SPARK_DATA_2 = [2, 4, 3, 5, 7, 6, 8, 9, 10, 12];
@@ -320,13 +320,7 @@ export default function Dashboard() {
 
             {/* ── KPI Cards ── */}
             <div
-              className="kpi-grid"
-              style={{
-                display: "grid",
-                gridTemplateColumns: `repeat(${Math.max(displayKpis.length, 1)}, 1fr)`,
-                gap: "0",
-                borderTop: "1px solid var(--color-border)",
-              }}
+              className="grid grid-cols-2 md:grid-cols-4 gap-0 border-t border-[var(--color-border)]"
             >
               {displayKpis.map((kpi, idx) => (
                 <div
@@ -348,11 +342,7 @@ export default function Dashboard() {
 
             {/* ── Charts Row 1: Area + Radar ── */}
             <div
-              className="charts-row-1"
-              style={{
-                display: "grid",
-                gap: "var(--space-8)",
-              }}
+              className="grid grid-cols-1 lg:grid-cols-2 gap-8"
             >
               {/* Area chart */}
               <ChartCard label={areaLabel} title={areaTitle}>
@@ -361,15 +351,15 @@ export default function Dashboard() {
                     <AreaChart data={areaData} margin={{ top: 4, right: 0, bottom: 0, left: -16 }}>
                       <defs>
                         <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="var(--color-fg)" stopOpacity={0.06} />
-                          <stop offset="95%" stopColor="var(--color-fg)" stopOpacity={0} />
+                          <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.4} />
+                          <stop offset="95%" stopColor="#4f46e5" stopOpacity={0} />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} strokeOpacity={0.6} />
-                      <XAxis dataKey="name" tick={{ fill: "var(--color-fg-muted)", fontSize: 11 }} tickLine={false} axisLine={false} />
-                      <YAxis tick={{ fill: "var(--color-fg-muted)", fontSize: 11 }} tickLine={false} axisLine={false} />
-                      <Tooltip cursor={{ fill: "var(--color-border)", opacity: 0.4 }} contentStyle={tooltipStyle} itemStyle={{ color: "var(--color-fg)", fontWeight: 600 }} />
-                      <Area isAnimationActive={false} type="monotone" dataKey="value" stroke="var(--color-fg)" strokeWidth={1.5} fillOpacity={1} fill="url(#colorRevenue)" dot={false} activeDot={{ r: 3, fill: "var(--color-fg)", strokeWidth: 0 }} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} strokeOpacity={0.6} />
+                      <XAxis dataKey="name" tick={{ fill: "#6b7280", fontSize: 11 }} tickLine={false} axisLine={false} />
+                      <YAxis tick={{ fill: "#6b7280", fontSize: 11 }} tickLine={false} axisLine={false} />
+                      <Tooltip cursor={{ fill: "#f3f4f6", opacity: 0.4 }} contentStyle={tooltipStyle} itemStyle={{ color: "#111827", fontWeight: 600 }} />
+                      <Area isAnimationActive={false} type="monotone" dataKey="value" stroke="#4f46e5" strokeWidth={2} fillOpacity={1} fill="url(#colorRevenue)" dot={false} activeDot={{ r: 4, fill: "#4f46e5", strokeWidth: 0 }} />
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
@@ -381,11 +371,7 @@ export default function Dashboard() {
 
             {/* ── Charts Row 2: Donut + Data Summary ── */}
             <div
-              className="charts-row-2"
-              style={{
-                display: "grid",
-                gap: "var(--space-8)",
-              }}
+              className="grid grid-cols-1 lg:grid-cols-2 gap-8"
             >
               {/* Donut chart */}
               <ChartCard label={pieLabel} title={pieTitle}>
@@ -430,10 +416,10 @@ export default function Dashboard() {
               <div id="chart-bar" style={{ height: "220px", width: "100%", direction: "ltr" }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={barData} barSize={28} margin={{ top: 4, right: 0, bottom: 0, left: -16 }}>
-                    <XAxis dataKey="name" tick={{ fill: "var(--color-fg-muted)", fontSize: 11 }} tickLine={false} axisLine={{ stroke: "var(--color-border)" }} />
-                    <YAxis tick={{ fill: "var(--color-fg-muted)", fontSize: 11 }} tickLine={false} axisLine={false} />
-                    <Tooltip cursor={{ fill: "var(--color-border)", opacity: 0.4 }} contentStyle={tooltipStyle} />
-                    <Bar isAnimationActive={false} dataKey="value" fill="var(--color-fg)" radius={[2, 2, 0, 0]} />
+                    <XAxis dataKey="name" tick={{ fill: "#6b7280", fontSize: 11 }} tickLine={false} axisLine={{ stroke: "#e5e7eb" }} />
+                    <YAxis tick={{ fill: "#6b7280", fontSize: 11 }} tickLine={false} axisLine={false} />
+                    <Tooltip cursor={{ fill: "#f3f4f6", opacity: 0.4 }} contentStyle={tooltipStyle} />
+                    <Bar isAnimationActive={false} dataKey="value" fill="#4f46e5" radius={[2, 2, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
