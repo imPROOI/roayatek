@@ -8,11 +8,13 @@ interface ChartCardProps {
   children: React.ReactNode;
   style?: React.CSSProperties;
   className?: string;
+  id?: string;
 }
 
-export function ChartCard({ label, title, children, style, className }: ChartCardProps) {
+export function ChartCard({ label, title, children, style, className, id }: ChartCardProps) {
   return (
     <div
+      id={id}
       className={className}
       style={{
         display: "flex",
