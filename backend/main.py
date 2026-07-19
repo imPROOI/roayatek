@@ -28,6 +28,15 @@ from fastapi.security import OAuth2PasswordRequestForm
 # Create tables if they don't exist
 models.Base.metadata.create_all(bind=database.engine)
 
+from sqlalchemy import text
+try:
+    with database.engine.begin() as conn:
+        # Add missing columns to handle Postgres without alembic migrations
+        if database.DATABASE_URL.startswith("postgres"):
+            conn.execute(text("ALTER TABLE uploaded_files ADD COLUMN IF NOT EXISTS cleaned_path VARCHAR(255)"))
+except Exception as e:
+    print(f"Auto-migration error: {e}")
+
 app = FastAPI(title="رؤيتك — API", version="1.0")
 
 # ── Security Headers Middleware ──
