@@ -39,7 +39,10 @@ export default function LoginPage() {
       if (res.ok) {
         login(data.access_token);
       } else {
-        setError(data.detail || "بيانات الدخول غير صحيحة");
+        const errorMsg = Array.isArray(data.detail)
+          ? data.detail[0].msg
+          : data.detail || "بيانات الدخول غير صحيحة";
+        setError(errorMsg);
       }
     } catch (err) {
       setError("لا يمكن الاتصال بالخادم. يرجى المحاولة لاحقاً.");

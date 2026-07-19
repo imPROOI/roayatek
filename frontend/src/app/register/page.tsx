@@ -32,7 +32,10 @@ export default function RegisterPage() {
       const registerData = await registerRes.json();
 
       if (!registerRes.ok) {
-        setError(registerData.detail || "حدث خطأ أثناء التسجيل");
+        const errorMsg = Array.isArray(registerData.detail)
+          ? registerData.detail[0].msg
+          : registerData.detail || "حدث خطأ أثناء التسجيل";
+        setError(errorMsg);
         setLoading(false);
         return;
       }
