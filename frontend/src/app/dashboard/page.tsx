@@ -369,7 +369,7 @@ export default function Dashboard() {
                       <XAxis dataKey="name" tick={{ fill: "var(--color-fg-muted)", fontSize: 11 }} tickLine={false} axisLine={false} />
                       <YAxis tick={{ fill: "var(--color-fg-muted)", fontSize: 11 }} tickLine={false} axisLine={false} />
                       <Tooltip cursor={{ fill: "var(--color-border)", opacity: 0.4 }} contentStyle={tooltipStyle} itemStyle={{ color: "var(--color-fg)", fontWeight: 600 }} />
-                      <Area type="monotone" dataKey="value" stroke="var(--color-fg)" strokeWidth={1.5} fillOpacity={1} fill="url(#colorRevenue)" dot={false} activeDot={{ r: 3, fill: "var(--color-fg)", strokeWidth: 0 }} />
+                      <Area isAnimationActive={false} type="monotone" dataKey="value" stroke="var(--color-fg)" strokeWidth={1.5} fillOpacity={1} fill="url(#colorRevenue)" dot={false} activeDot={{ r: 3, fill: "var(--color-fg)", strokeWidth: 0 }} />
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
@@ -392,7 +392,7 @@ export default function Dashboard() {
                 <div id="chart-pie" style={{ height: "200px", width: "100%", direction: "ltr" }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
-                      <Pie data={pieData} cx="50%" cy="50%" innerRadius={60} outerRadius={78} paddingAngle={2} dataKey="value" stroke="none">
+                      <Pie isAnimationActive={false} data={pieData} cx="50%" cy="50%" innerRadius={60} outerRadius={78} paddingAngle={2} dataKey="value" stroke="none">
                         {pieData.map((_, idx) => (
                           <Cell key={idx} fill={pieColors[idx % pieColors.length]} />
                         ))}
@@ -433,7 +433,7 @@ export default function Dashboard() {
                     <XAxis dataKey="name" tick={{ fill: "var(--color-fg-muted)", fontSize: 11 }} tickLine={false} axisLine={{ stroke: "var(--color-border)" }} />
                     <YAxis tick={{ fill: "var(--color-fg-muted)", fontSize: 11 }} tickLine={false} axisLine={false} />
                     <Tooltip cursor={{ fill: "var(--color-border)", opacity: 0.4 }} contentStyle={tooltipStyle} />
-                    <Bar dataKey="value" fill="var(--color-fg)" radius={[2, 2, 0, 0]} />
+                    <Bar isAnimationActive={false} dataKey="value" fill="var(--color-fg)" radius={[2, 2, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

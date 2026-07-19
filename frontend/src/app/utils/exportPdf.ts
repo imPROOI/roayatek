@@ -31,12 +31,29 @@ async function captureElement(id: string): Promise<string | undefined> {
 
 /** Capture all chart elements from the dashboard */
 export async function captureCharts(): Promise<ChartImages> {
-  const [area, bar, pie] = await Promise.all([
-    captureElement("chart-area"),
-    captureElement("chart-bar"),
-    captureElement("chart-pie"),
-  ]);
-  return { area, bar, pie };
+  const root = document.documentElement;
+  const isDark = root.classList.contains("dark");
+  
+  if (isDark) {
+    root.classList.remove("dark");
+    root.classList.add("light");
+    // Give the browser a moment to apply light mode CSS variables
+    await new Promise((r) => setTimeout(r, 150));
+  }
+
+  try {
+    const [area, bar, pie] = await Promise.all([
+      captureElement("chart-area"),
+      captureElement("chart-bar"),
+      captureElement("chart-pie"),
+    ]);
+    return { area, bar, pie };
+  } finally {
+    if (isDark) {
+      root.classList.remove("light");
+      root.classList.add("dark");
+    }
+  }
 }
 
 /**

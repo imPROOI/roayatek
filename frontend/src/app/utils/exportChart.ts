@@ -19,27 +19,43 @@ export async function exportChartAsPng(
     return;
   }
 
-  const html2canvas = (await import("html2canvas")).default;
-  const canvas = await html2canvas(el, {
-    backgroundColor: "#ffffff",
-    scale: 2.5,
-    logging: false,
-    useCORS: true,
-    allowTaint: true,
-  });
+  const root = document.documentElement;
+  const isDark = root.classList.contains("dark");
+  
+  if (isDark) {
+    root.classList.remove("dark");
+    root.classList.add("light");
+    await new Promise((r) => setTimeout(r, 150));
+  }
 
-  const dataUrl = canvas.toDataURL("image/png");
+  try {
+    const html2canvas = (await import("html2canvas")).default;
+    const canvas = await html2canvas(el, {
+      backgroundColor: "#ffffff",
+      scale: 2.5,
+      logging: false,
+      useCORS: true,
+      allowTaint: true,
+    });
 
-  // Trigger download
-  const link = document.createElement("a");
-  link.href = dataUrl;
-  const safeName = filename
-    .replace(/[<>:"/\\|?*]/g, "-")
-    .replace(/\s+/g, "_");
-  link.download = `${safeName}_${new Date().toISOString().slice(0, 10)}.png`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+    const dataUrl = canvas.toDataURL("image/png");
+
+    // Trigger download
+    const link = document.createElement("a");
+    link.href = dataUrl;
+    const safeName = filename
+      .replace(/[<>:"/\\|?*]/g, "-")
+      .replace(/\s+/g, "_");
+    link.download = `${safeName}_${new Date().toISOString().slice(0, 10)}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } finally {
+    if (isDark) {
+      root.classList.remove("light");
+      root.classList.add("dark");
+    }
+  }
 }
 
 /**
