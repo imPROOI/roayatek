@@ -70,7 +70,10 @@ export default function ChatPage() {
   const loadSessions = async (fId: number) => {
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-      const res = await fetch(`${apiUrl}/projects/${fId}/sessions`);
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${apiUrl}/projects/${fId}/sessions`, {
+        headers: token ? { "Authorization": `Bearer ${token}` } : {},
+      });
       if (res.ok) {
         const data = await res.json();
         setSessions(data);
@@ -84,7 +87,10 @@ export default function ChatPage() {
     try {
       setSessionId(sId);
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-      const res = await fetch(`${apiUrl}/sessions/${sId}/messages`);
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${apiUrl}/sessions/${sId}/messages`, {
+        headers: token ? { "Authorization": `Bearer ${token}` } : {},
+      });
       if (res.ok) {
         const data = await res.json();
         setMessages(data.map((m: any) => ({ role: m.role, content: m.content })));

@@ -191,16 +191,33 @@ def _fallback_response(schema_summary: Dict[str, Any]) -> Dict[str, Any]:
         "suggested_questions": ["ما هي أبرز المؤشرات في هذه البيانات؟", "هل توجد قيم شاذة؟", "لخص لي أهم النتائج"],
     }
 
-def chat_with_data(schema_summary: Dict[str, Any], messages: list, api_key: str, ai_provider: str = "gemini") -> str:
+def chat_with_data(
+    schema_summary: Dict[str, Any], 
+    messages: list, 
+    api_key: str, 
+    ai_provider: str = "gemini",
+    file_path: Optional[str] = None
+) -> str:
     if not api_key:
         return "يرجى توفير مفتاح API للمحادثة."
 
+    sample_context = ""
+    if file_path and os.path.exists(file_path):
+        try:
+            from data_cleaner import load_dataframe
+            sample_df = load_dataframe(file_path, os.path.basename(file_path))
+            records = sample_df.head(8).to_dict(orient="records")
+            sample_context = f"\nعينة من السجلات الحقيقية في الجدول (أول 8 صفوف):\n{json.dumps(records, ensure_ascii=False, indent=2)}\n"
+        except Exception:
+            pass
+
     system_instruction = f"""أنت مساعد ذكاء اصطناعي خبير في تحليل البيانات ضمن منصة 'رؤيتك'.
-مهمتك هي الإجابة على أسئلة المستخدم حول بياناته بناءً على هذا الملخص الإحصائي:
+مهمتك هي الإجابة على أسئلة المستخدم حول بياناته بناءً على هذا الملخص الإحصائي وعينة السجلات المرفقة:
 {json.dumps(schema_summary, ensure_ascii=False, indent=2)}
+{sample_context}
 
 تحدث باللغة العربية بأسلوب احترافي ومباشر (بدون مقدمات طويلة).
-كن دقيقاً واستند دائماً إلى الأرقام الموجودة في الملخص. إذا سألك عن معلومات غير موجودة في الملخص، أخبره أن الملخص الحالي لا يحتوي على هذه التفاصيل.
+كن دقيقاً واستند دائماً إلى الأرقام والبيانات المتاحة.
 """
     try:
         if ai_provider == "openai":

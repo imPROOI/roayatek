@@ -52,7 +52,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 app.add_middleware(SecurityHeadersMiddleware)
 
-# ── CORS — restrict to known frontend origins ──
+# ── CORS — restrict to known frontend origins and all Vercel previews ──
 ALLOWED_ORIGINS = [
     origin.strip()
     for origin in os.environ.get(
@@ -65,6 +65,7 @@ ALLOWED_ORIGINS = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=r"^https://.*\.vercel\.app$",
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-AI-Provider"],
@@ -76,6 +77,11 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 @app.get("/")
 def read_root():
     return {"message": "Welcome to Data Analysis SaaS API. Use POST /upload to upload files."}
+
+@app.get("/health")
+def health_check():
+    """Render health check and uptime monitor endpoint."""
+    return {"status": "healthy", "service": "roayatek-api", "version": "1.0"}
 
 # --- Auth Routes ---
 class UserCreate(BaseModel):
@@ -205,6 +211,7 @@ async def upload_file(
 async def download_cleaned_file(
     file_id: int,
     format: str = "csv",
+    current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
     db: Session = Depends(database.get_db),
 ):
     """
@@ -214,6 +221,11 @@ async def download_cleaned_file(
     upload = db.query(models.UploadedFile).filter(models.UploadedFile.id == file_id).first()
     if not upload:
         raise HTTPException(status_code=404, detail="الملف غير موجود")
+        
+    # IDOR protection: Verify ownership if project is tied to a registered user
+    if upload.project and upload.project.user_id:
+        if not current_user or current_user.id != upload.project.user_id:
+            raise HTTPException(status_code=403, detail="غير مصرح لك بتحميل هذا الملف")
     
     cleaned_path = getattr(upload, 'cleaned_path', None)
     if not cleaned_path or not os.path.exists(cleaned_path):
@@ -309,6 +321,7 @@ async def clean_file_with_strategies(
     request: CleanRequest,
     x_api_key: str = Header(None),
     x_ai_provider: str = Header("gemini"),
+    current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
     db: Session = Depends(database.get_db),
 ):
     """
@@ -318,6 +331,10 @@ async def clean_file_with_strategies(
     upload = db.query(models.UploadedFile).filter(models.UploadedFile.id == request.file_id).first()
     if not upload:
         raise HTTPException(status_code=404, detail="الملف غير موجود")
+
+    if upload.project and upload.project.user_id:
+        if not current_user or current_user.id != upload.project.user_id:
+            raise HTTPException(status_code=403, detail="غير مصرح بتعديل هذا الملف")
     
     try:
         # Apply custom cleaning
@@ -378,7 +395,15 @@ async def chat_endpoint(
     try:
         from ai_service import chat_with_data
         msgs = [{"role": m.role, "content": m.content} for m in request.messages]
-        reply = await run_in_threadpool(chat_with_data, request.summary, msgs, x_api_key, x_ai_provider)
+        
+        # Locate file on disk to provide real records context
+        file_path_to_use = None
+        if request.file_id:
+            upload = db.query(models.UploadedFile).filter(models.UploadedFile.id == request.file_id).first()
+            if upload:
+                file_path_to_use = upload.cleaned_path if upload.cleaned_path and os.path.exists(upload.cleaned_path) else upload.file_path
+
+        reply = await run_in_threadpool(chat_with_data, request.summary, msgs, x_api_key, x_ai_provider, file_path_to_use)
         
         session_id = request.session_id
         if request.file_id:
@@ -424,13 +449,35 @@ async def get_projects(
 
 
 @app.get("/projects/{file_id}/sessions")
-async def get_sessions(file_id: int, db: Session = Depends(database.get_db)):
+async def get_sessions(
+    file_id: int, 
+    current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
+    db: Session = Depends(database.get_db)
+):
+    upload = db.query(models.UploadedFile).filter(models.UploadedFile.id == file_id).first()
+    if not upload:
+        raise HTTPException(status_code=404, detail="الملف غير موجود")
+    if upload.project and upload.project.user_id:
+        if not current_user or current_user.id != upload.project.user_id:
+            raise HTTPException(status_code=403, detail="غير مصرح بالوصول إلى هذه الجلسات")
+
     sessions = db.query(models.ChatSession).filter(models.ChatSession.file_id == file_id).order_by(models.ChatSession.created_at.desc()).all()
     return [{"id": s.id, "title": s.title, "created_at": s.created_at} for s in sessions]
 
 
 @app.get("/sessions/{session_id}/messages")
-async def get_messages(session_id: int, db: Session = Depends(database.get_db)):
+async def get_messages(
+    session_id: int, 
+    current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
+    db: Session = Depends(database.get_db)
+):
+    session = db.query(models.ChatSession).filter(models.ChatSession.id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="الجلسة غير موجودة")
+    if session.file and session.file.project and session.file.project.user_id:
+        if not current_user or current_user.id != session.file.project.user_id:
+            raise HTTPException(status_code=403, detail="غير مصرح بالوصول إلى هذه المحادثة")
+
     messages = db.query(models.ChatMessage).filter(models.ChatMessage.session_id == session_id).order_by(models.ChatMessage.created_at.asc()).all()
     return [{"id": m.id, "role": m.role, "content": m.content, "created_at": m.created_at} for m in messages]
 
@@ -452,9 +499,12 @@ async def get_custom_chart_data(
         from data_cleaner import build_custom_chart
         
         upload = db.query(models.UploadedFile).filter(models.UploadedFile.id == request.file_id).first()
-        
         if not upload:
             raise HTTPException(status_code=404, detail="File not found")
+
+        if upload.project and upload.project.user_id:
+            if not current_user or current_user.id != upload.project.user_id:
+                raise HTTPException(status_code=403, detail="غير مصرح بالوصول إلى هذا الملف")
             
         file_to_use = upload.cleaned_path if upload.cleaned_path and os.path.exists(upload.cleaned_path) else upload.file_path
         
@@ -469,6 +519,33 @@ async def get_custom_chart_data(
         return chart_data
     except Exception as e:
         print(f"Chart builder error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+class QueryDataRequest(BaseModel):
+    file_id: int
+    sql_query: str
+
+@app.post("/query-data")
+async def query_data_endpoint(
+    request: QueryDataRequest,
+    current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
+    db: Session = Depends(database.get_db)
+):
+    """Executes a safe read-only SQL query on the dataset using DuckDB."""
+    upload = db.query(models.UploadedFile).filter(models.UploadedFile.id == request.file_id).first()
+    if not upload:
+        raise HTTPException(status_code=404, detail="الملف غير موجود")
+    if upload.project and upload.project.user_id:
+        if not current_user or current_user.id != upload.project.user_id:
+            raise HTTPException(status_code=403, detail="غير مصرح بالاستعلام عن هذا الملف")
+            
+    file_to_use = upload.cleaned_path if upload.cleaned_path and os.path.exists(upload.cleaned_path) else upload.file_path
+    try:
+        from data_cleaner import execute_dataset_query
+        result = await run_in_threadpool(execute_dataset_query, file_to_use, request.sql_query)
+        return result
+    except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 

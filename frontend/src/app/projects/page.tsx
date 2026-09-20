@@ -15,7 +15,10 @@ export default function ProjectsPage() {
     const fetchProjects = async () => {
       try {
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-        const res = await fetch(`${apiUrl}/projects`);
+        const token = localStorage.getItem("token");
+        const res = await fetch(`${apiUrl}/projects`, {
+          headers: token ? { "Authorization": `Bearer ${token}` } : {},
+        });
         if (res.ok) {
           const data = await res.json();
           setProjects(data);
