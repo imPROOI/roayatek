@@ -2,6 +2,8 @@
 
 Welcome! This guide provides a comprehensive overview of **منصة رُؤيَتِك | Roayatek**, a web platform designed to democratize data analysis. Any AI assistant working on this project should read and follow this guide to understand the codebase structure, coding patterns, and project requirements.
 
+> 📋 **Latest Audit & Implementation Blueprint**: For the in-depth architecture audit, critical security vulnerability fixes, and prioritized feature roadmap, see [CODE_REVIEW_AND_ROADMAP.md](file:///c:/Users/gknow/Desktop/AiDataAnal/CODE_REVIEW_AND_ROADMAP.md).
+
 ---
 
 ## 🌟 Project Overview
