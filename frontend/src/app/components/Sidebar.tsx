@@ -224,6 +224,12 @@ export function Sidebar({ userPlan = "النسخة المجانية" }: SidebarP
           }}>
             {userName}
           </span>
+          <span style={{
+            fontSize: "var(--text-xs)",
+            color: "var(--color-fg-muted)",
+          }}>
+            {userPlan}
+          </span>
           <div style={{ marginTop: "2px" }}>
             <ThemeToggle showHint={false} />
           </div>
@@ -234,9 +240,17 @@ export function Sidebar({ userPlan = "النسخة المجانية" }: SidebarP
 
   return (
     <>
-      {/* ─── Desktop Sidebar ─── */}
+      {/* ─── Mobile Overlay ─── */}
+      <div
+        className={`sidebar-overlay${isOpen ? " active" : ""}`}
+        onClick={() => setIsOpen(false)}
+        aria-hidden="true"
+      />
+
+      {/* ─── Single Semantic Sidebar ─── */}
       <aside
-        className="desktop-sidebar"
+        className={`desktop-sidebar ${isOpen ? "open" : ""}`.trim()}
+        aria-label="القائمة الجانبية"
         style={{
           width: "var(--sidebar-w)",
           minWidth: "var(--sidebar-w)",
@@ -247,34 +261,6 @@ export function Sidebar({ userPlan = "النسخة المجانية" }: SidebarP
           height: "100vh",
           position: "relative",
           zIndex: 10,
-        }}
-      >
-        {sidebarContent}
-      </aside>
-
-      {/* ─── Mobile Sidebar (slide-in) ─── */}
-      <div
-        className={`sidebar-overlay${isOpen ? " active" : ""}`}
-        onClick={() => setIsOpen(false)}
-        aria-hidden="true"
-      />
-      <aside
-        className={`desktop-sidebar${isOpen ? " open" : ""}`}
-        aria-label="القائمة الجانبية"
-        style={{
-          width: "var(--sidebar-w)",
-          background: "var(--color-bg)",
-          borderLeft: "1px solid var(--color-border)",
-          display: "flex",
-          flexDirection: "column",
-          height: "100vh",
-          position: "fixed",
-          right: 0,
-          top: 0,
-          zIndex: 50,
-          transform: isOpen ? "translateX(0)" : "translateX(100%)",
-          transition: "transform var(--duration-slow) var(--ease)",
-          boxShadow: isOpen ? "var(--shadow-lg)" : "none",
         }}
       >
         {sidebarContent}

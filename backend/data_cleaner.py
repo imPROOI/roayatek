@@ -469,10 +469,14 @@ def get_outliers_alerts(df: pd.DataFrame, numeric_cols: List[str]) -> List[Dict[
         upper_bound = Q3 + 1.5 * IQR
         outliers_count = int(((df[col] < lower_bound) | (df[col] > upper_bound)).sum())
         
-        if outliers_count > 0 and outliers_count < (len(df) * 0.05):
+        if outliers_count > 0:
+            if outliers_count >= (len(df) * 0.05):
+                msg = f"تم اكتشاف {outliers_count} قيمة شاذة ({round(outliers_count/len(df)*100, 1)}%) في عمود '{col}' - نسبة مرتفعة"
+            else:
+                msg = f"تم اكتشاف {outliers_count} قيم شاذة محتملة في عمود '{col}'"
             alerts.append({
                 "type": "outlier",
-                "message": f"تم اكتشاف {outliers_count} قيم شاذة (Outliers) محتملة في عمود '{col}'"
+                "message": msg
             })
     return alerts
 
@@ -506,6 +510,9 @@ def build_custom_chart(
             counts = df[x_column].value_counts().head(20)
             data = [{"name": str(k), "value": int(v)} for k, v in counts.items()]
     else:
+        if y_column and aggregation in ["sum", "mean"]:
+            if not pd.api.types.is_numeric_dtype(df[y_column]):
+                df[y_column] = pd.to_numeric(df[y_column], errors='coerce')
         grouped = df.groupby(x_column)[y_column]
         if aggregation == "sum":
             agg_res = grouped.sum()
@@ -548,6 +555,7 @@ def execute_dataset_query(file_path: str, sql_query: str) -> Dict[str, Any]:
             raise ValueError(f"الاستعلام يحتوي على عمليات غير مسموح بها: {word}")
 
     con = duckdb.connect(database=':memory:')
+    con.execute("SET enable_external_access = false")
     try:
         df = load_dataframe(file_path, os.path.basename(file_path))
         con.register("data", df)
@@ -558,6 +566,10 @@ def execute_dataset_query(file_path: str, sql_query: str) -> Dict[str, Any]:
             
         rel = con.execute(cleaned_query)
         res_df = rel.df()
+
+        # Enforce hard cap of 500 rows on query results so nobody can execute DoS with huge LIMIT
+        if len(res_df) > 500:
+            res_df = res_df.head(500)
         
         # Safe JSON conversions for NaN/Inf
         res_df = res_df.replace({np.nan: None, np.inf: None, -np.inf: None})
@@ -569,3 +581,4 @@ def execute_dataset_query(file_path: str, sql_query: str) -> Dict[str, Any]:
         }
     finally:
         con.close()
+

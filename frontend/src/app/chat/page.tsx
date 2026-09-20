@@ -3,11 +3,16 @@
 import { useState, useEffect, useRef } from "react";
 import { TopBar } from "../components/TopBar";
 import { Sidebar } from "../components/Sidebar";
-import { Send, Bot, User, Loader2 } from "lucide-react";
+import { Send, Bot, User, Loader2, History, AlertTriangle, X } from "lucide-react";
 
 interface Message {
   role: "user" | "model";
   content: string;
+}
+
+interface ChatSession {
+  id: number;
+  title: string;
 }
 
 export default function ChatPage() {
@@ -16,11 +21,13 @@ export default function ChatPage() {
   const [loading, setLoading] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [aiProvider, setAiProvider] = useState("gemini");
-  const [summary, setSummary] = useState<any>(null);
+  const [summary, setSummary] = useState<Record<string, unknown> | null>(null);
   const [suggestedQuestions, setSuggestedQuestions] = useState<string[]>([]);
   const [sessionId, setSessionId] = useState<number | null>(null);
-  const [sessions, setSessions] = useState<any[]>([]);
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [fileId, setFileId] = useState<number | null>(null);
+  const [showSessionsMobile, setShowSessionsMobile] = useState(false);
+  const [alertMessage, setAlertMessage] = useState<string | null>(null);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -36,7 +43,9 @@ export default function ChatPage() {
     if (storedSummary) {
       try {
         setSummary(JSON.parse(storedSummary));
-      } catch (e) {}
+      } catch (e) {
+        console.warn("Could not parse dataSummary from localStorage:", e);
+      }
     }
     if (storedInsights) {
       try {
@@ -44,7 +53,9 @@ export default function ChatPage() {
         if (parsedInsights.suggested_questions) {
           setSuggestedQuestions(parsedInsights.suggested_questions);
         }
-      } catch (e) {}
+      } catch (e) {
+        console.warn("Could not parse aiInsights from localStorage:", e);
+      }
     }
 
     const storedFileId = localStorage.getItem("fileId");
@@ -71,15 +82,19 @@ export default function ChatPage() {
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
       const token = localStorage.getItem("token");
+      const fileToken = localStorage.getItem("fileToken");
       const res = await fetch(`${apiUrl}/projects/${fId}/sessions`, {
-        headers: token ? { "Authorization": `Bearer ${token}` } : {},
+        headers: {
+          ...(token ? { "Authorization": `Bearer ${token}` } : {}),
+          ...(fileToken ? { "X-File-Token": fileToken } : {}),
+        },
       });
       if (res.ok) {
         const data = await res.json();
         setSessions(data);
       }
     } catch (e) {
-      console.error(e);
+      console.error("Failed to load chat sessions:", e);
     }
   };
 
@@ -88,21 +103,31 @@ export default function ChatPage() {
       setSessionId(sId);
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
       const token = localStorage.getItem("token");
+      const fileToken = localStorage.getItem("fileToken");
       const res = await fetch(`${apiUrl}/sessions/${sId}/messages`, {
-        headers: token ? { "Authorization": `Bearer ${token}` } : {},
+        headers: {
+          ...(token ? { "Authorization": `Bearer ${token}` } : {}),
+          ...(fileToken ? { "X-File-Token": fileToken } : {}),
+        },
       });
       if (res.ok) {
         const data = await res.json();
-        setMessages(data.map((m: any) => ({ role: m.role, content: m.content })));
+        setMessages(data.map((m: { role: "user" | "model"; content: string }) => ({ role: m.role, content: m.content })));
       }
     } catch (e) {
-      console.error(e);
+      console.error("Failed to load session messages:", e);
     }
   };
 
   const handleSend = async (textToSend?: string) => {
     const text = textToSend || input;
-    if (!text.trim() || !apiKey || !summary) return;
+    if (!text.trim()) return;
+
+    if (!apiKey || !summary) {
+      setAlertMessage("يرجى إدخال مفتاح API ورفع ملف أولاً للبدء بالمحادثة");
+      return;
+    }
+    setAlertMessage(null);
 
     const userMsg: Message = { role: "user", content: text };
     const newMessages = [...messages, userMsg];
@@ -113,6 +138,7 @@ export default function ChatPage() {
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
       const token = localStorage.getItem("token");
+      const fileToken = localStorage.getItem("fileToken");
 
       const response = await fetch(`${apiUrl}/chat`, {
         method: "POST",
@@ -120,7 +146,8 @@ export default function ChatPage() {
           "Content-Type": "application/json",
           "X-API-Key": apiKey,
           "X-AI-Provider": aiProvider,
-          ...(token ? { "Authorization": `Bearer ${token}` } : {})
+          ...(token ? { "Authorization": `Bearer ${token}` } : {}),
+          ...(fileToken ? { "X-File-Token": fileToken } : {}),
         },
         body: JSON.stringify({
           messages: newMessages,
@@ -153,51 +180,92 @@ export default function ChatPage() {
       <main style={{ flex: 1, display: "flex", flexDirection: "column", height: "100vh", overflow: "hidden" }}>
         <TopBar />
         
-        <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
-          {/* Sessions Panel */}
-          <div style={{
-            width: "250px",
-            borderLeft: "1px solid var(--color-border)",
-            background: "var(--color-surface)",
-            padding: "var(--space-4)",
-            display: "flex",
-            flexDirection: "column",
-            gap: "var(--space-2)",
-            overflowY: "auto"
-          }}>
-            <button 
-              onClick={() => {
-                setSessionId(null);
-                setMessages([{ role: "model", content: "مرحباً! أنا المساعد الذكي الخاص ببياناتك. لقد اطلعت على ملخص بياناتك، كيف يمكنني مساعدتك في تحليلها اليوم؟" }]);
-              }}
+        <div style={{ display: "flex", flex: 1, overflow: "hidden", position: "relative" }}>
+          {/* Mobile Overlay for Sessions */}
+          {showSessionsMobile && (
+            <div
+              className="md:hidden"
+              onClick={() => setShowSessionsMobile(false)}
               style={{
-                width: "100%", padding: "8px", background: "var(--color-fg)", color: "var(--color-bg)", borderRadius: "6px", fontSize: "var(--text-sm)", cursor: "pointer", border: "none"
-              }}>
-              + محادثة جديدة
-            </button>
-            <div style={{ fontSize: "var(--text-xs)", color: "var(--color-fg-muted)", marginTop: "12px", marginBottom: "8px", fontWeight: 600 }}>المحادثات السابقة</div>
-            {sessions.map(s => (
+                position: "fixed",
+                inset: 0,
+                top: "52px",
+                background: "rgba(0,0,0,0.4)",
+                zIndex: 35,
+              }}
+            />
+          )}
+
+          {/* Sessions Panel */}
+          <div
+            className={`chat-sessions-sidebar ${showSessionsMobile ? "mobile-open" : "mobile-closed"}`}
+            style={{
+              width: "250px",
+              minWidth: "250px",
+              borderLeft: "1px solid var(--color-border)",
+              background: "var(--color-surface)",
+              padding: "var(--space-4)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "var(--space-2)",
+              overflowY: "auto",
+              zIndex: 36,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <button 
-                key={s.id}
-                onClick={() => loadSessionMessages(s.id)}
+                onClick={() => {
+                  setSessionId(null);
+                  setMessages([{ role: "model", content: "مرحباً! أنا المساعد الذكي الخاص ببياناتك. لقد اطلعت على ملخص بياناتك، كيف يمكنني مساعدتك في تحليلها اليوم؟" }]);
+                  setShowSessionsMobile(false);
+                }}
                 style={{
-                  width: "100%", textAlign: "right", padding: "8px", background: sessionId === s.id ? "var(--color-border)" : "transparent", color: "var(--color-fg)", borderRadius: "6px", fontSize: "var(--text-sm)", border: "none", cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"
+                  flex: 1, padding: "8px", background: "var(--color-fg)", color: "var(--color-bg)", borderRadius: "4px", fontSize: "var(--text-sm)", cursor: "pointer", border: "none", fontWeight: 600,
                 }}>
-                {s.title}
+                + محادثة جديدة
               </button>
-            ))}
+              {showSessionsMobile && (
+                <button
+                  className="md:hidden"
+                  onClick={() => setShowSessionsMobile(false)}
+                  style={{ background: "transparent", border: "none", padding: "6px", cursor: "pointer", color: "var(--color-fg-muted)" }}
+                >
+                  <X size={18} />
+                </button>
+              )}
+            </div>
+            <div style={{ fontSize: "var(--text-xs)", color: "var(--color-fg-muted)", marginTop: "12px", marginBottom: "8px", fontWeight: 600 }}>المحادثات السابقة</div>
+            {sessions.length === 0 ? (
+              <span style={{ fontSize: "var(--text-xs)", color: "var(--color-fg-muted)", textAlign: "center", padding: "16px 0" }}>
+                لا توجد محادثات سابقة
+              </span>
+            ) : (
+              sessions.map(s => (
+                <button 
+                  key={s.id}
+                  onClick={() => {
+                    loadSessionMessages(s.id);
+                    setShowSessionsMobile(false);
+                  }}
+                  style={{
+                    width: "100%", textAlign: "right", padding: "8px 12px", background: sessionId === s.id ? "var(--color-border)" : "transparent", color: "var(--color-fg)", borderRadius: "4px", fontSize: "var(--text-sm)", border: "none", cursor: "pointer", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", transition: "background 0.15s ease"
+                  }}>
+                  {s.title}
+                </button>
+              ))
+            )}
           </div>
 
           {/* Chat Panel */}
           <div style={{ 
             flex: 1, 
             display: "flex", 
-            flexDirection: "column",
-            maxWidth: "800px",
-            margin: "0 auto",
-            width: "100%",
-            padding: "var(--space-8)",
-            height: "calc(100vh - 56px)"
+            flexDirection: "column", 
+            maxWidth: "800px", 
+            margin: "0 auto", 
+            width: "100%", 
+            padding: "var(--space-8)", 
+            height: "calc(100vh - 56px)" 
           }}>
           
           <div style={{
@@ -216,12 +284,64 @@ export default function ChatPage() {
                 تحدث مع بياناتك مباشرة واسأل عن أي تفاصيل أو اتجاهات.
               </p>
             </div>
-            {!apiKey && (
-              <span style={{ fontSize: "var(--text-xs)", color: "#ef4444", background: "#fef2f2", padding: "4px 8px", borderRadius: "4px" }}>
-                مفتاح API مفقود
-              </span>
-            )}
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+              {/* Mobile history toggle */}
+              <button
+                className="md:hidden btn-press"
+                onClick={() => setShowSessionsMobile(prev => !prev)}
+                aria-label="سجل المحادثات"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "6px 12px",
+                  background: "var(--color-surface)",
+                  border: "1px solid var(--color-border)",
+                  borderRadius: "4px",
+                  fontSize: "var(--text-xs)",
+                  color: "var(--color-fg)",
+                  cursor: "pointer",
+                }}
+              >
+                <History size={14} />
+                <span>السجل</span>
+              </button>
+              {!apiKey && (
+                <span style={{ fontSize: "var(--text-xs)", color: "#ef4444", background: "#fef2f2", padding: "4px 8px", borderRadius: "4px" }}>
+                  مفتاح API مفقود
+                </span>
+              )}
+            </div>
           </div>
+
+          {/* Friendly alert toast/banner */}
+          {alertMessage && (
+            <div
+              style={{
+                padding: "var(--space-3) var(--space-4)",
+                background: "rgba(239, 68, 68, 0.1)",
+                border: "1px solid #ef4444",
+                borderRadius: "4px",
+                color: "#ef4444",
+                fontSize: "var(--text-sm)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: "var(--space-4)",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+                <AlertTriangle size={16} />
+                <span>{alertMessage}</span>
+              </div>
+              <button
+                onClick={() => setAlertMessage(null)}
+                style={{ background: "transparent", border: "none", color: "#ef4444", cursor: "pointer", padding: "2px" }}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
 
           <div style={{ 
             flex: 1, 

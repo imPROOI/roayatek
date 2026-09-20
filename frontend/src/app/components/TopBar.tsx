@@ -1,20 +1,17 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Search, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "../context/AuthContext";
 
 interface TopBarProps {
   onSearch?: (query: string) => void;
 }
 
 export function TopBar({ onSearch }: TopBarProps) {
-  const [hasToken, setHasToken] = useState(false);
-
-  useEffect(() => {
-    setHasToken(!!localStorage.getItem("token"));
-  }, []);
+  const { isAuthenticated, logout } = useAuth();
+  const router = useRouter();
 
   return (
     <header
@@ -79,8 +76,6 @@ export function TopBar({ onSearch }: TopBarProps) {
             gap: "4px",
             fontSize: "var(--text-xs)",
             fontWeight: 600,
-            textTransform: "uppercase",
-            letterSpacing: "0.08em",
             color: "var(--color-fg-muted)",
             textDecoration: "none",
             transition: "color var(--duration-base) var(--ease)",
@@ -105,29 +100,25 @@ export function TopBar({ onSearch }: TopBarProps) {
             fontFamily: "var(--font-sans)",
             fontSize: "var(--text-xs)",
             fontWeight: 600,
-            textTransform: "uppercase",
-            letterSpacing: "0.06em",
             border: "none",
             borderRadius: "2px",
             cursor: "pointer",
-            transition: "background var(--duration-base) var(--ease)",
+            transition: "filter var(--duration-base) var(--ease), opacity var(--duration-base) var(--ease)",
             whiteSpace: "nowrap",
           }}
-          onMouseEnter={(e) => ((e.currentTarget as HTMLElement).style.background = "#262626")}
-          onMouseLeave={(e) => ((e.currentTarget as HTMLElement).style.background = "var(--color-fg)")}
+          onMouseEnter={(e) => ((e.currentTarget as HTMLElement).style.filter = "brightness(0.9)")}
+          onMouseLeave={(e) => ((e.currentTarget as HTMLElement).style.filter = "none")}
         >
-          تصدير
+          طباعة الشاشة
         </button>
 
         <button
           className="btn-press"
           onClick={() => {
-            const token = localStorage.getItem("token");
-            if (token) {
-              localStorage.removeItem("token");
-              window.location.href = "/";
+            if (isAuthenticated) {
+              logout();
             } else {
-              window.location.href = "/login";
+              router.push("/login");
             }
           }}
           style={{
@@ -140,8 +131,6 @@ export function TopBar({ onSearch }: TopBarProps) {
             fontFamily: "var(--font-sans)",
             fontSize: "var(--text-xs)",
             fontWeight: 600,
-            textTransform: "uppercase",
-            letterSpacing: "0.06em",
             border: "1px solid var(--color-border)",
             borderRadius: "2px",
             cursor: "pointer",
@@ -157,7 +146,7 @@ export function TopBar({ onSearch }: TopBarProps) {
             (e.currentTarget as HTMLElement).style.background = "transparent";
           }}
         >
-          {hasToken ? "خروج" : "دخول"}
+          {isAuthenticated ? "تسجيل الخروج" : "تسجيل الدخول"}
         </button>
       </div>
     </header>

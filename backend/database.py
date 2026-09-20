@@ -10,6 +10,10 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./saas_mvp.db")
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
+if os.environ.get("ENVIRONMENT", "").lower() == "production" and DATABASE_URL.startswith("sqlite"):
+    import warnings
+    warnings.warn("[DATABASE] Using SQLite in production! Supabase/PostgreSQL is strongly recommended to persist data across container restarts.")
+
 if DATABASE_URL.startswith("sqlite"):
     engine = create_engine(
         DATABASE_URL,
@@ -33,5 +37,8 @@ def get_db():
     db = SessionLocal()
     try:
         yield db
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()

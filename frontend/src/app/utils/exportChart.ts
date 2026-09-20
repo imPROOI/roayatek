@@ -52,7 +52,15 @@ export async function downloadCleanedData(
   format: "csv" | "xlsx" = "csv"
 ): Promise<void> {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-  const response = await fetch(`${apiUrl}/download/${fileId}?format=${format}`);
+  const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+  const fileToken = typeof window !== "undefined" ? localStorage.getItem("fileToken") : null;
+
+  const response = await fetch(`${apiUrl}/download/${fileId}?format=${format}`, {
+    headers: {
+      ...(token ? { "Authorization": `Bearer ${token}` } : {}),
+      ...(fileToken ? { "X-File-Token": fileToken } : {}),
+    },
+  });
 
   if (!response.ok) {
     throw new Error("فشل تحميل الملف المنظف");

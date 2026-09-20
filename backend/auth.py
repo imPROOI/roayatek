@@ -15,6 +15,9 @@ import models
 SECRET_KEY = os.environ.get("SECRET_KEY", "")
 
 _WEAK_KEY_HINTS = {"super-secret", "change-this", "development", "example", "password"}
+if os.environ.get("ENVIRONMENT", "").lower() == "production" and (not SECRET_KEY or any(h in SECRET_KEY.lower() for h in _WEAK_KEY_HINTS)):
+    raise RuntimeError("FATAL: Insecure or missing SECRET_KEY in production environment. Set a strong SECRET_KEY in .env.")
+
 if not SECRET_KEY or any(h in SECRET_KEY.lower() for h in _WEAK_KEY_HINTS):
     import warnings
     warnings.warn(

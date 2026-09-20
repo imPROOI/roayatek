@@ -106,6 +106,8 @@ export default function CleanPage() {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
       const apiKey = localStorage.getItem("userApiKey") || "";
       const aiProvider = localStorage.getItem("aiProvider") || "gemini";
+      const token = localStorage.getItem("token");
+      const fileToken = localStorage.getItem("fileToken");
 
       const response = await fetch(`${apiUrl}/clean`, {
         method: "POST",
@@ -113,6 +115,8 @@ export default function CleanPage() {
           "Content-Type": "application/json",
           "X-API-Key": apiKey,
           "X-AI-Provider": aiProvider,
+          ...(token ? { "Authorization": `Bearer ${token}` } : {}),
+          ...(fileToken ? { "X-File-Token": fileToken } : {}),
         },
         body: JSON.stringify({
           file_id: fileId,
@@ -125,6 +129,7 @@ export default function CleanPage() {
 
       if (response.ok) {
         const data = await response.json();
+        if (data.file_token) localStorage.setItem("fileToken", data.file_token);
         localStorage.setItem("dataSummary", JSON.stringify(data.summary));
         if (data.ai_insights) localStorage.setItem("aiInsights", JSON.stringify(data.ai_insights));
         if (data.chart_data) localStorage.setItem("chartData", JSON.stringify(data.chart_data));

@@ -113,12 +113,17 @@ export default function Home() {
     formData.append("file", file);
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const token = localStorage.getItem("token");
       const response = await fetch(`${apiUrl}/analyze`, {
         method: "POST",
+        headers: {
+          ...(token ? { "Authorization": `Bearer ${token}` } : {})
+        },
         body: formData,
       });
       if (response.ok) {
         const data = await response.json();
+        if (data.file_token) localStorage.setItem("fileToken", data.file_token);
         localStorage.setItem("pendingAnalysis", JSON.stringify(data.analysis));
         localStorage.setItem("pendingFileId", String(data.file_id));
         router.push("/clean");
@@ -155,6 +160,7 @@ export default function Home() {
       });
       if (response.ok) {
         const data = await response.json();
+        if (data.file_token) localStorage.setItem("fileToken", data.file_token);
         localStorage.setItem("dataSummary", JSON.stringify(data.summary));
         if (data.ai_insights) localStorage.setItem("aiInsights", JSON.stringify(data.ai_insights));
         if (data.chart_data) localStorage.setItem("chartData", JSON.stringify(data.chart_data));

@@ -47,6 +47,7 @@ const typeLabel = (type: string) => {
 export default function DataSummaryPage() {
   const [columns, setColumns] = useState<ColumnInfo[]>(SAMPLE_COLUMNS);
   const [totalRows, setTotalRows] = useState(420);
+  const [alerts, setAlerts] = useState<{ type: string; message: string }[]>([]);
 
   useEffect(() => {
     const savedSummary = localStorage.getItem("dataSummary");
@@ -55,6 +56,9 @@ export default function DataSummaryPage() {
         const s = JSON.parse(savedSummary);
         if (typeof s.row_count === "number") setTotalRows(s.row_count);
         else if (typeof s.rows === "number") setTotalRows(s.rows);
+        if (Array.isArray(s.alerts)) {
+          setAlerts(s.alerts);
+        }
         
         if (s.columns && typeof s.columns === "object") {
           const parsedCols = Object.entries(s.columns).map(([name, dtype]) => {
@@ -248,7 +252,7 @@ export default function DataSummaryPage() {
               </div>
             </div>
 
-            {/* Outlier Detection (placeholder) */}
+            {/* Outlier Detection */}
             <div
               style={{
                 padding: "var(--space-6)",
@@ -259,24 +263,31 @@ export default function DataSummaryPage() {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-                <AlertTriangle size={14} style={{ color: "#f59e0b" }} />
+                <AlertTriangle size={14} style={{ color: alerts.length > 0 ? "#f59e0b" : "#10b981" }} />
                 <span
                   style={{
                     fontSize: "var(--text-2xs)",
                     fontWeight: 600,
                     textTransform: "uppercase",
-                    letterSpacing: "0.1em",
                     color: "var(--color-fg-muted)",
                   }}
                 >
                   كشف القيم الشاذة
                 </span>
               </div>
-              <p style={{ fontSize: "var(--text-sm)", color: "var(--color-fg-muted)", lineHeight: 1.7 }}>
-                تم رصد <strong style={{ color: "var(--color-fg)" }}>3 قيم شاذة</strong> في عمود "الإيرادات" و
-                <strong style={{ color: "var(--color-fg)" }}> قيمتين شاذتين</strong> في عمود "مدة الجلسة".
-                هذه القيم تتجاوز 3 أضعاف الانحراف المعياري عن المتوسط. ننصح بمراجعتها يدوياً.
-              </p>
+              {alerts.length > 0 ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                  {alerts.map((alert, idx) => (
+                    <p key={idx} style={{ fontSize: "var(--text-sm)", color: "var(--color-fg-muted)", lineHeight: 1.7, margin: 0 }}>
+                      • {alert.message}
+                    </p>
+                  ))}
+                </div>
+              ) : (
+                <p style={{ fontSize: "var(--text-sm)", color: "var(--color-fg-muted)", lineHeight: 1.7, margin: 0 }}>
+                  لم يتم رصد أي قيم شاذة حرجة في هذا الملف؛ توزيع البيانات سليم.
+                </p>
+              )}
             </div>
           </div>
         </main>

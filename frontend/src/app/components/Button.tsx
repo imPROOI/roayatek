@@ -1,13 +1,16 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 
 type Variant = "primary" | "ghost" | "text";
 
-interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   as?: "button" | "a";
   href?: string;
+  target?: string;
+  rel?: string;
   children: React.ReactNode;
 }
 
@@ -15,44 +18,51 @@ const styles: Record<Variant, React.CSSProperties> = {
   primary: {
     display: "inline-flex",
     alignItems: "center",
+    justifyContent: "center",
     gap: "8px",
     padding: "12px 28px",
-    background: "#0a0a0a",
-    color: "#ffffff",
+    background: "var(--color-fg)",
+    color: "var(--color-bg)",
     fontFamily: "var(--font-sans)",
     fontSize: "var(--text-sm)",
     fontWeight: 500,
-    letterSpacing: "0.01em",
     border: "none",
+    borderRadius: "2px",
     cursor: "pointer",
-    transition: "background var(--duration-base) var(--ease)",
+    textDecoration: "none",
+    transition: "background var(--duration-base) var(--ease), filter var(--duration-base) var(--ease), opacity var(--duration-base) var(--ease)",
   },
   ghost: {
     display: "inline-flex",
     alignItems: "center",
+    justifyContent: "center",
     gap: "8px",
     padding: "12px 28px",
     background: "transparent",
-    color: "#0a0a0a",
+    color: "var(--color-fg)",
     fontFamily: "var(--font-sans)",
     fontSize: "var(--text-sm)",
     fontWeight: 500,
-    border: "1px solid #0a0a0a",
+    border: "1px solid var(--color-border-strong)",
+    borderRadius: "2px",
     cursor: "pointer",
-    transition: "background var(--duration-base) var(--ease)",
+    textDecoration: "none",
+    transition: "background var(--duration-base) var(--ease), border-color var(--duration-base) var(--ease)",
   },
   text: {
     display: "inline-flex",
     alignItems: "center",
+    justifyContent: "center",
     gap: "6px",
     padding: "0",
     background: "transparent",
-    color: "#0a0a0a",
+    color: "var(--color-fg)",
     fontFamily: "var(--font-sans)",
     fontSize: "var(--text-sm)",
     fontWeight: 500,
     border: "none",
     cursor: "pointer",
+    textDecoration: "none",
     borderBottom: "1px solid transparent",
     transition: "border-color var(--duration-base) var(--ease)",
   },
@@ -60,6 +70,8 @@ const styles: Record<Variant, React.CSSProperties> = {
 
 export function Button({
   variant = "primary",
+  as = "button",
+  href,
   children,
   disabled,
   style,
@@ -67,16 +79,39 @@ export function Button({
 }: ButtonProps) {
   const base = styles[variant];
 
-  const hoverStyle =
+  const hoverStyle: React.CSSProperties =
     variant === "primary"
-      ? { background: "#262626" }
+      ? { filter: "brightness(0.9)" }
       : variant === "ghost"
-      ? { background: "#f5f5f5" }
-      : { borderBottomColor: "#0a0a0a" };
+      ? { background: "var(--color-surface)" }
+      : { borderBottomColor: "var(--color-fg)" };
 
   const disabledStyle: React.CSSProperties = disabled
     ? { opacity: 0.4, cursor: "not-allowed", pointerEvents: "none" }
     : {};
+
+  if (as === "a" && href) {
+    return (
+      <Link
+        href={href}
+        style={{ ...base, ...disabledStyle, ...style }}
+        onMouseEnter={(e) => {
+          if (!disabled) Object.assign((e.currentTarget as HTMLElement).style, hoverStyle);
+        }}
+        onMouseLeave={(e) => {
+          if (!disabled) {
+            const el = e.currentTarget as HTMLElement;
+            el.style.background = base.background as string;
+            el.style.filter = "none";
+            el.style.borderBottomColor = variant === "text" ? "transparent" : "";
+          }
+        }}
+        {...(props as unknown as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
+      >
+        {children}
+      </Link>
+    );
+  }
 
   return (
     <button
@@ -88,12 +123,12 @@ export function Button({
         props.onMouseEnter?.(e);
       }}
       onMouseLeave={(e) => {
-        if (!disabled)
-          Object.assign((e.currentTarget as HTMLElement).style, {
-            background: base.background,
-            borderBottomColor:
-              variant === "text" ? "transparent" : undefined,
-          });
+        if (!disabled) {
+          const el = e.currentTarget as HTMLElement;
+          el.style.background = base.background as string;
+          el.style.filter = "none";
+          el.style.borderBottomColor = variant === "text" ? "transparent" : "";
+        }
         props.onMouseLeave?.(e);
       }}
     >

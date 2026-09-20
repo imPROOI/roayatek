@@ -75,6 +75,42 @@ interface AiInsights {
   kpis?: KpiData[];
 }
 
+interface ColumnAnalysisItem {
+  name: string;
+  dtype?: string;
+  type_category?: string;
+  missing_count?: number;
+  missing?: number;
+  unique_count?: number;
+  unique?: number;
+  mean?: number | string;
+  min?: number | string;
+  max?: number | string;
+}
+
+interface DataSummaryState {
+  rows?: number;
+  columns?: number | Record<string, string> | ColumnAnalysisItem[];
+  source?: string;
+  row_count?: number;
+  column_count?: number;
+  duplicate_rows?: number;
+  missing_values_count?: number;
+  missing_values_after_cleaning?: number;
+  numeric_stats?: Record<string, { sum?: number; mean?: number; min?: number; max?: number }>;
+  alerts?: { type: string; message: string }[];
+}
+
+interface PanelColumn {
+  name: string;
+  type: "numeric" | "text" | "date";
+  unique?: number;
+  missing: number;
+  mean?: string;
+  min?: string;
+  max?: string;
+}
+
 /* ── Dashboard ───────────────────────────────────────────── */
 export default function Dashboard() {
   const [aiInsights, setAiInsights] = useState<AiInsights | null>(null);
@@ -82,18 +118,15 @@ export default function Dashboard() {
   const [barChart, setBarChart] = useState<ChartDataSet | null>(null);
   const [pieChart, setPieChart] = useState<ChartDataSet & { colors: string[] } | null>(null);
   const [kpis, setKpis] = useState<KpiData[]>([]);
-  const [dataSummary, setDataSummary] = useState<{
-    rows?: number;
-    columns?: number | Record<string, string>;
-    source?: string;
-    row_count?: number;
-    column_count?: number;
-    numeric_stats?: Record<string, { sum: number; mean: number; min: number; max: number }>;
-    alerts?: { type: string; message: string }[];
-  } | null>(null);
+  const [dataSummary, setDataSummary] = useState<DataSummaryState | null>(null);
   const [fileId, setFileId] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [lastUpdated, setLastUpdated] = useState<string>("");
 
   useEffect(() => {
+    // Avoid hydration mismatch by setting client-side timestamp inside useEffect
+    setLastUpdated(new Date().toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit" }));
+
     // Load AI insights
     const savedInsights = localStorage.getItem("aiInsights");
     if (savedInsights) {
@@ -165,15 +198,42 @@ export default function Dashboard() {
     ? dataSummary.column_count
     : typeof dataSummary?.columns === "number"
     ? dataSummary.columns
+    : Array.isArray(dataSummary?.columns)
+    ? dataSummary.columns.length
     : (dataSummary?.columns && typeof dataSummary.columns === "object")
     ? Object.keys(dataSummary.columns).length
     : 9;
 
-  const panelColumns = (dataSummary?.columns && typeof dataSummary.columns === "object" && !Array.isArray(dataSummary.columns))
-    ? Object.entries(dataSummary.columns as Record<string, string>).map(([name, dtype]) => {
+  const panelColumns = useMemo<PanelColumn[] | undefined>(() => {
+    if (!dataSummary?.columns) return undefined;
+    if (Array.isArray(dataSummary.columns)) {
+      return dataSummary.columns.map((c) => {
+        const typeStr = String(c.dtype || c.type_category || "").toLowerCase();
+        const type: "numeric" | "text" | "date" =
+          typeStr.includes("int") || typeStr.includes("float") || typeStr.includes("number")
+            ? "numeric"
+            : typeStr.includes("datetime") || typeStr.includes("date")
+            ? "date"
+            : "text";
+        return {
+          name: c.name,
+          type,
+          unique: c.unique_count ?? c.unique,
+          missing: c.missing_count ?? c.missing ?? 0,
+          mean: c.mean !== undefined ? String(c.mean) : undefined,
+          min: c.min !== undefined ? String(c.min) : undefined,
+          max: c.max !== undefined ? String(c.max) : undefined,
+        };
+      });
+    } else if (typeof dataSummary.columns === "object") {
+      return Object.entries(dataSummary.columns).map(([name, dtype]) => {
         const typeStr = String(dtype).toLowerCase();
-        const type = (typeStr.includes("int") || typeStr.includes("float") || typeStr.includes("number")) ? "numeric" as const
-                   : (typeStr.includes("datetime") || typeStr.includes("date")) ? "date" as const : "text" as const;
+        const type: "numeric" | "text" | "date" =
+          typeStr.includes("int") || typeStr.includes("float") || typeStr.includes("number")
+            ? "numeric"
+            : typeStr.includes("datetime") || typeStr.includes("date")
+            ? "date"
+            : "text";
         const stats = dataSummary.numeric_stats?.[name];
         return {
           name,
@@ -184,13 +244,99 @@ export default function Dashboard() {
           min: stats?.min !== undefined ? String(stats.min) : undefined,
           max: stats?.max !== undefined ? String(stats.max) : undefined,
         };
-      })
-    : undefined;
+      });
+    }
+    return undefined;
+  }, [dataSummary]);
 
+  // Missing values and quality score computation
+  const missingCellsCount = useMemo(() => {
+    if (!dataSummary) return 0;
+    if (typeof dataSummary.missing_values_count === "number") return dataSummary.missing_values_count;
+    if (typeof dataSummary.missing_values_after_cleaning === "number") return dataSummary.missing_values_after_cleaning;
+    if (panelColumns) {
+      return panelColumns.reduce((acc, col) => acc + (col.missing || 0), 0);
+    }
+    return 0;
+  }, [dataSummary, panelColumns]);
+
+  const duplicateRowsCount = useMemo(() => {
+    if (!dataSummary) return 0;
+    return typeof dataSummary.duplicate_rows === "number" ? dataSummary.duplicate_rows : 0;
+  }, [dataSummary]);
+
+  const qualityScore = useMemo(() => {
+    if (!dataSummary) return 85;
+    const rows = rowCount > 0 ? rowCount : 1;
+    const cols = columnCount > 0 ? columnCount : 1;
+    const totalCells = rows * cols;
+    const missingRatio = missingCellsCount / totalCells;
+    const duplicateRatio = duplicateRowsCount / rows;
+    const cleanScore = 100 - (missingRatio * 50) - (duplicateRatio * 30);
+    return Math.round(Math.min(99, Math.max(45, cleanScore)));
+  }, [dataSummary, rowCount, columnCount, missingCellsCount, duplicateRowsCount]);
+
+  // Compute 6 radar dimensions from real data
+  const computedRadarData = useMemo(() => {
+    if (!dataSummary && !panelColumns) {
+      return undefined;
+    }
+    const rows = rowCount > 0 ? rowCount : 1;
+    const cols = columnCount > 0 ? columnCount : 1;
+    const totalCells = rows * cols;
+
+    // 1. Completeness (الاكتمال): non-missing percentage
+    const missingRatio = totalCells > 0 ? missingCellsCount / totalCells : 0;
+    const completeness = Math.round(Math.min(100, Math.max(30, (1 - missingRatio) * 100)));
+
+    // 2. Accuracy (الدقة): non-duplicates
+    const duplicateRatio = rows > 0 ? duplicateRowsCount / rows : 0;
+    const accuracy = Math.round(Math.min(100, Math.max(35, (1 - duplicateRatio) * 100)));
+
+    // 3. Consistency (الاتساق): type validation and alerts count
+    const alertsCount = dataSummary?.alerts?.length || 0;
+    const consistency = Math.round(Math.min(100, Math.max(40, 95 - alertsCount * 5)));
+
+    // 4. Recency (التحديث): check if date columns exist and are parsed
+    const hasDateCol = panelColumns ? panelColumns.some(c => c.type === "date") : false;
+    const recency = hasDateCol ? 96 : 82;
+
+    // 5. Comprehensiveness (الشمولية): check column count and diversity
+    const typesSet = new Set(panelColumns?.map(c => c.type) || []);
+    const diversityBonus = typesSet.size * 10;
+    const comprehensiveness = Math.round(Math.min(100, Math.max(45, (Math.min(columnCount, 15) / 15) * 60 + diversityBonus)));
+
+    // 6. Reliability (الموثوقية): average quality
+    const reliability = Math.round((completeness + accuracy + consistency + recency + comprehensiveness) / 5);
+
+    return [
+      { subject: "الاكتمال", value: completeness, fullMark: 100 },
+      { subject: "الدقة", value: accuracy, fullMark: 100 },
+      { subject: "الاتساق", value: consistency, fullMark: 100 },
+      { subject: "التحديث", value: recency, fullMark: 100 },
+      { subject: "الشمولية", value: comprehensiveness, fullMark: 100 },
+      { subject: "الموثوقية", value: reliability, fullMark: 100 },
+    ];
+  }, [dataSummary, panelColumns, rowCount, columnCount, missingCellsCount, duplicateRowsCount]);
+
+  // Search filtering
+  const filteredKpis = useMemo(() => {
+    if (!searchQuery.trim()) return displayKpis;
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = displayKpis.filter(k => k.title.toLowerCase().includes(q) || k.value.toLowerCase().includes(q));
+    return filtered.length > 0 ? filtered : displayKpis;
+  }, [displayKpis, searchQuery]);
+
+  const filteredPanelColumns = useMemo(() => {
+    if (!panelColumns) return undefined;
+    if (!searchQuery.trim()) return panelColumns;
+    const q = searchQuery.trim().toLowerCase();
+    return panelColumns.filter(c => c.name.toLowerCase().includes(q) || c.type.toLowerCase().includes(q));
+  }, [panelColumns, searchQuery]);
 
   // ── Build analyst report ─────────────────────────────────
   const analystReport = useMemo(() => generateAnalystReport({
-    dataSummary: dataSummary as Record<string, unknown> | null,
+    dataSummary: dataSummary as unknown as Record<string, unknown> | null,
     aiInsights: aiInsights as Parameters<typeof generateAnalystReport>[0]["aiInsights"],
     kpis: displayKpis.map(k => ({ title: k.title, value: k.value, trend: k.trend, trendUp: k.trendUp ?? true })),
   }), [dataSummary, aiInsights, displayKpis]);
@@ -210,14 +356,14 @@ export default function Dashboard() {
       <Sidebar />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-        <TopBar />
+        <TopBar onSearch={(q) => setSearchQuery(q)} />
 
         {/* Status Strip */}
         <StatusStrip
-          qualityScore={dataSummary ? 92 : 85}
+          qualityScore={qualityScore}
           rows={rowCount}
           columns={columnCount}
-          lastUpdated={new Date().toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit" })}
+          lastUpdated={lastUpdated || "—"}
           isComplete={true}
         />
 
@@ -322,7 +468,7 @@ export default function Dashboard() {
             <div
               className="grid grid-cols-2 md:grid-cols-4 gap-0 border-t border-[var(--color-border)]"
             >
-              {displayKpis.map((kpi, idx) => (
+              {filteredKpis.map((kpi, idx) => (
                 <div
                   key={idx}
                   style={{
@@ -360,7 +506,7 @@ export default function Dashboard() {
               </ChartCard>
 
               {/* Radar Chart */}
-              <RadarSection />
+              <RadarSection data={computedRadarData} />
             </div>
 
             {/* ── Charts Row 2: Donut + Data Summary ── */}
@@ -399,7 +545,7 @@ export default function Dashboard() {
 
               {/* Data Summary */}
               <DataSummaryPanel
-                columns={panelColumns as any}
+                columns={filteredPanelColumns}
                 totalRows={rowCount}
                 totalColumns={columnCount}
               />

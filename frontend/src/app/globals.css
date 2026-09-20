@@ -328,6 +328,21 @@ html { scrollbar-gutter: stable; }
     animation: slideInFromRight 0.3s var(--ease) both;
   }
 
+  /* Responsive chat sessions sidebar */
+  .chat-sessions-sidebar.mobile-closed {
+    display: none !important;
+  }
+  .chat-sessions-sidebar.mobile-open {
+    display: flex !important;
+    position: fixed !important;
+    top: 52px !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 280px !important;
+    box-shadow: var(--shadow-lg) !important;
+    z-index: 40 !important;
+  }
+
   /* Main content takes full width */
   .dashboard-layout {
     flex-direction: column !important;

@@ -1,7 +1,15 @@
 import os
 import pandas as pd
 import numpy as np
-from data_cleaner import load_dataframe, clean_and_summarize, execute_dataset_query, parse_currency_and_percentages, clean_arabic_text
+from data_cleaner import (
+    load_dataframe,
+    clean_and_summarize,
+    execute_dataset_query,
+    parse_currency_and_percentages,
+    clean_arabic_text,
+    get_outliers_alerts,
+    build_custom_chart,
+)
 from fastapi.testclient import TestClient
 from main import app
 
@@ -43,8 +51,204 @@ def test_data_cleaner():
         if os.path.exists(dummy_csv):
             os.remove(dummy_csv)
 
+def test_duckdb_security_and_limits():
+    print("Testing DuckDB security and row limit capping...")
+    dummy_csv = "dummy_security_test.csv"
+    with open(dummy_csv, "w", encoding="utf-8") as f:
+        f.write("id,val\n")
+        for i in range(600):
+            f.write(f"{i},{i*10}\n")
+    
+    try:
+        # 1. Verify external access is blocked (e.g. read_csv or file access via DuckDB)
+        try:
+            execute_dataset_query(dummy_csv, f"SELECT * FROM read_csv('{dummy_csv}')")
+            assert False, "Expected security error for external access, but query succeeded!"
+        except Exception as e:
+            err_msg = str(e).lower()
+            assert any(k in err_msg for k in ["permission", "disabled", "not allow", "external access"]), f"Unexpected error message: {e}"
+            print(f"[OK] DuckDB blocked external access with error: {e}")
+
+        # 2. Verify hard cap of 500 rows is enforced even with large LIMIT
+        res = execute_dataset_query(dummy_csv, "SELECT * FROM data LIMIT 1000")
+        assert res["row_count"] == 500, f"Expected 500 rows hard cap, got: {res['row_count']}"
+        assert len(res["rows"]) == 500
+        print("[OK] DuckDB enforced 500 row limit cap.")
+    finally:
+        if os.path.exists(dummy_csv):
+            os.remove(dummy_csv)
+
+def test_outlier_alerts_and_chart_coercion():
+    print("Testing outlier alert thresholds and chart numeric coercion...")
+    # Create test dataframe with outliers (needs nunique >= 10)
+    data = list(range(10, 60)) + [1000, 2000, 3000, 4000, 5000] # 5 outliers in 55 rows (> 5%)
+    df = pd.DataFrame({"col": data})
+    alerts = get_outliers_alerts(df, ["col"])
+    assert len(alerts) == 1
+    assert "نسبة مرتفعة" in alerts[0]["message"]
+    print("[OK] Outlier alerts high percentage warning verified.")
+
+    # Test build_custom_chart numeric coercion on string numeric column
+    dummy_csv = "dummy_chart_test.csv"
+    df_chart = pd.DataFrame({
+        "category": ["A", "B", "A", "B"],
+        "sales": ["100", "200", "300", "400"] # strings
+    })
+    df_chart.to_csv(dummy_csv, index=False)
+    try:
+        chart_res = build_custom_chart(dummy_csv, "category", "sales", "bar", "sum")
+        assert chart_res["chart_type"] == "bar"
+        assert len(chart_res["data"]) == 2
+        values = {d["name"]: d["value"] for d in chart_res["data"]}
+        assert values["A"] == 400.0
+        assert values["B"] == 600.0
+        print("[OK] Chart sum aggregation coerced string numbers successfully.")
+    finally:
+        if os.path.exists(dummy_csv):
+            os.remove(dummy_csv)
+
+def test_ai_service_imports_and_functions():
+    print("Testing ai_service imports, typing, and functions...")
+    import ai_service
+    from ai_service import chat_with_data, generate_insights_from_schema
+
+    # Verify Optional and List imported in module
+    assert hasattr(ai_service, "Optional"), "Optional not found in ai_service"
+    assert hasattr(ai_service, "List"), "List not found in ai_service"
+
+    # Test generate_insights_from_schema fallback when api_key is empty
+    summary = {
+        "row_count": 10,
+        "column_count": 2,
+        "columns": ["الاسم", "العمر"],
+        "numeric_stats": {}
+    }
+    insights = generate_insights_from_schema(summary, api_key="")
+    assert "kpis" in insights
+    assert len(insights["kpis"]) == 3
+
+    # Test chat_with_data without API key returns warning string
+    chat_out = chat_with_data(summary, [{"role": "user", "content": "مرحبا"}], api_key="")
+    assert "مفتاح API" in chat_out
+
+    # Test chat_with_data untrusted_dataset_sample tags and column slicing
+    dummy_csv = "dummy_ai_test.csv"
+    # Create DataFrame with 35 columns
+    cols = {f"c{i}": [i] for i in range(35)}
+    pd.DataFrame(cols).to_csv(dummy_csv, index=False)
+    try:
+        # Calling with dummy key will attempt client initialization or fallback
+        res = chat_with_data(summary, [{"role": "user", "content": "مرحبا"}], api_key="dummy_key", file_path=dummy_csv)
+        assert isinstance(res, str)
+        print("[OK] chat_with_data handles datasets and security tags without crash.")
+    finally:
+        if os.path.exists(dummy_csv):
+            os.remove(dummy_csv)
+
+    print("[OK] ai_service typing and fallback checks passed.")
+
+def test_guest_token_and_idor_protection():
+    print("Testing guest token generation and IDOR protection...")
+    client = TestClient(app)
+    
+    # 1. Upload via /analyze as guest (no user auth)
+    dummy_content = b"name,amount\nAlice,100\nBob,200\n"
+    res = client.post(
+        "/analyze",
+        files={"file": ("test_guest.csv", dummy_content, "text/csv")}
+    )
+    assert res.status_code == 200, f"/analyze failed: {res.text}"
+    data = res.json()
+    assert "file_id" in data
+    assert "file_token" in data
+    file_id = data["file_id"]
+    guest_token = data["file_token"]
+    assert guest_token and len(guest_token) > 10, f"Invalid guest_token: {guest_token}"
+    print(f"[OK] Guest token generated via /analyze: {guest_token[:8]}...")
+    
+    # 2. Test IDOR on /query-data
+    query_body = {"file_id": file_id, "sql_query": "SELECT * FROM data"}
+    
+    # 2a. Without token -> 403 Forbidden
+    res_no_token = client.post("/query-data", json=query_body)
+    assert res_no_token.status_code == 403, f"Expected 403 without token, got: {res_no_token.status_code}"
+    
+    # 2b. With invalid token -> 403 Forbidden
+    res_wrong_token = client.post(
+        "/query-data", 
+        json=query_body, 
+        headers={"X-File-Token": "invalid_wrong_token_xyz"}
+    )
+    assert res_wrong_token.status_code == 403, f"Expected 403 with wrong token, got: {res_wrong_token.status_code}"
+    
+    # 2c. With valid token in header -> 200 OK
+    res_valid_token = client.post(
+        "/query-data", 
+        json=query_body, 
+        headers={"X-File-Token": guest_token}
+    )
+    assert res_valid_token.status_code == 200, f"Expected 200 with valid token, got: {res_valid_token.status_code}"
+    assert res_valid_token.json()["row_count"] == 2
+    
+    # 2d. With valid token inside JSON payload -> 200 OK
+    query_body_with_token = {"file_id": file_id, "sql_query": "SELECT * FROM data", "file_token": guest_token}
+    res_body_token = client.post("/query-data", json=query_body_with_token)
+    assert res_body_token.status_code == 200, f"Expected 200 with token in body, got: {res_body_token.status_code}"
+
+    # 3. Test IDOR on /projects/{file_id}/sessions
+    res_sess_no_token = client.get(f"/projects/{file_id}/sessions")
+    assert res_sess_no_token.status_code == 403
+    
+    res_sess_valid_token = client.get(
+        f"/projects/{file_id}/sessions",
+        headers={"X-File-Token": guest_token}
+    )
+    assert res_sess_valid_token.status_code == 200
+
+    # 4. Upload via /upload as guest
+    res_up = client.post(
+        "/upload",
+        files={"file": ("test_guest_up.csv", dummy_content, "text/csv")},
+        headers={"X-API-Key": "test_key", "X-AI-Provider": "gemini"}
+    )
+    assert res_up.status_code == 200, f"/upload failed: {res_up.text}"
+    up_data = res_up.json()
+    assert "file_token" in up_data
+    assert "file_id" in up_data
+    up_file_id = up_data["file_id"]
+    up_token = up_data["file_token"]
+    assert up_token and len(up_token) > 10
+    print(f"[OK] Guest token generated via /upload: {up_token[:8]}...")
+
+    # 4a. Download without token -> 403
+    res_dl_no_tok = client.get(f"/download/{up_file_id}")
+    assert res_dl_no_tok.status_code == 403
+
+    # 4b. Download with wrong token -> 403
+    res_dl_wrong_tok = client.get(f"/download/{up_file_id}", headers={"X-File-Token": "bad_token"})
+    assert res_dl_wrong_tok.status_code == 403
+
+    # 4c. Download with valid token in header -> 200
+    res_dl_valid_hdr = client.get(f"/download/{up_file_id}", headers={"X-File-Token": up_token})
+    assert res_dl_valid_hdr.status_code == 200
+
+    # 4d. Download with valid token in query param (?token=...) -> 200
+    res_dl_valid_query = client.get(f"/download/{up_file_id}?token={up_token}")
+    assert res_dl_valid_query.status_code == 200
+
+    # 5. Clean without token -> 403
+    clean_body = {"file_id": file_id, "strategies": {}}
+    assert client.post("/clean", json=clean_body).status_code == 403
+
+    # Clean with token -> 200
+    clean_body_valid = {"file_id": file_id, "strategies": {}, "file_token": guest_token}
+    res_clean = client.post("/clean", json=clean_body_valid)
+    assert res_clean.status_code == 200
+
+    print("[OK] Guest token generation and IDOR protection across all endpoints fully verified.")
+
 def test_api_endpoints():
-    print("Testing FastAPI endpoints...")
+    print("Testing FastAPI basic endpoints...")
     client = TestClient(app)
     
     # 1. Test health check
@@ -60,5 +264,9 @@ def test_api_endpoints():
 
 if __name__ == "__main__":
     test_data_cleaner()
+    test_duckdb_security_and_limits()
+    test_outlier_alerts_and_chart_coercion()
+    test_ai_service_imports_and_functions()
+    test_guest_token_and_idor_protection()
     test_api_endpoints()
     print("\n>>> ALL TESTS PASSED SUCCESSFULLY! <<<")

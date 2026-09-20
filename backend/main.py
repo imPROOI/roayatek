@@ -8,6 +8,7 @@ import os
 import shutil
 import uuid
 import re
+import secrets
 import pandas as pd
 from dotenv import load_dotenv
 load_dotenv()
@@ -15,6 +16,7 @@ load_dotenv()
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from sqlalchemy.orm import Session
+from sqlalchemy import text
 
 from data_cleaner import clean_and_summarize, analyze_file, clean_with_strategy
 from ai_service import generate_insights_from_schema
@@ -28,16 +30,34 @@ from fastapi.security import OAuth2PasswordRequestForm
 # Create tables if they don't exist
 models.Base.metadata.create_all(bind=database.engine)
 
-from sqlalchemy import text
-try:
-    with database.engine.begin() as conn:
-        # Add missing columns to handle Postgres without alembic migrations
-        if database.DATABASE_URL.startswith("postgres"):
-            conn.execute(text("ALTER TABLE uploaded_files ADD COLUMN IF NOT EXISTS cleaned_path VARCHAR(255)"))
-except Exception as e:
-    print(f"Auto-migration error: {e}")
+def run_migrations():
+    try:
+        with database.engine.begin() as conn:
+            # Add missing columns to handle Postgres without alembic migrations
+            if database.DATABASE_URL.startswith("postgres"):
+                conn.execute(text("ALTER TABLE uploaded_files ADD COLUMN IF NOT EXISTS cleaned_path VARCHAR(255);"))
+                conn.execute(text("ALTER TABLE uploaded_files ADD COLUMN IF NOT EXISTS guest_token VARCHAR(64);"))
+                conn.execute(text("ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS file_id INTEGER;"))
+            else:
+                cols = [row[1] for row in conn.execute(text("PRAGMA table_info(uploaded_files)")).fetchall()]
+                if "cleaned_path" not in cols:
+                    conn.execute(text("ALTER TABLE uploaded_files ADD COLUMN cleaned_path VARCHAR(255)"))
+                if "guest_token" not in cols:
+                    conn.execute(text("ALTER TABLE uploaded_files ADD COLUMN guest_token VARCHAR(64)"))
+                
+                chat_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(chat_sessions)")).fetchall()]
+                if "file_id" not in chat_cols:
+                    conn.execute(text("ALTER TABLE chat_sessions ADD COLUMN file_id INTEGER"))
+    except Exception as e:
+        print(f"Auto-migration error: {e}")
+
+run_migrations()
 
 app = FastAPI(title="رؤيتك — API", version="1.0")
+
+@app.on_event("startup")
+def on_startup():
+    run_migrations()
 
 # ── Security Headers Middleware ──
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -65,18 +85,39 @@ ALLOWED_ORIGINS = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_origin_regex=r"^https://.*\.vercel\.app$",
+    allow_origin_regex=r"^https://roayatek(-[a-z0-9]+)?\.vercel\.app$",
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-AI-Provider"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-AI-Provider", "X-File-Token"],
 )
 
 UPLOAD_DIR = "uploads"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
+def verify_file_access(
+    upload: models.UploadedFile,
+    current_user: Optional[models.User],
+    file_token: Optional[str] = None
+) -> None:
+    """
+    Verify access rights to an uploaded file.
+    - If user owns project: current_user must match owner (or valid guest_token).
+    - If unassigned project (guest upload): valid guest_token is required.
+    """
+    if upload.project and upload.project.user_id:
+        is_owner = current_user and current_user.id == upload.project.user_id
+        has_valid_token = bool(upload.guest_token and file_token and file_token == upload.guest_token)
+        if not (is_owner or has_valid_token):
+            raise HTTPException(status_code=403, detail="غير مصرح لك بالوصول إلى هذا الملف")
+    elif upload.project_id is None:
+        if upload.guest_token:
+            if not file_token or file_token != upload.guest_token:
+                raise HTTPException(status_code=403, detail="غير مصرح لك بالوصول إلى هذا الملف")
+
 @app.get("/")
 def read_root():
     return {"message": "Welcome to Data Analysis SaaS API. Use POST /upload to upload files."}
+
 
 @app.get("/health")
 def health_check():
@@ -150,13 +191,19 @@ async def upload_file(
         unique_filename = f"{uuid.uuid4().hex}{ext}"
         saved_path = os.path.join(UPLOAD_DIR, unique_filename)
         
+        exceeded_limit = False
         with open(saved_path, "wb") as buffer:
             while chunk := file.file.read(1024 * 1024):  # Read in 1MB chunks
                 file_size += len(chunk)
                 if file_size > MAX_SIZE:
-                    os.remove(saved_path)
-                    raise HTTPException(status_code=413, detail="File size exceeds the maximum limit of 50MB.")
+                    exceeded_limit = True
+                    break
                 buffer.write(chunk)
+                
+        if exceeded_limit:
+            if os.path.exists(saved_path):
+                os.remove(saved_path)
+            raise HTTPException(status_code=413, detail="File size exceeds the maximum limit of 50MB.")
                 
         # Non-blocking execution of data cleaner
         cleaned_df, summary, chart_data = await run_in_threadpool(clean_and_summarize, saved_path, file.filename)
@@ -169,8 +216,9 @@ async def upload_file(
         # Also run this in threadpool just in case the AI SDK makes synchronous network calls
         ai_insights = await run_in_threadpool(generate_insights_from_schema, summary, x_api_key, x_ai_provider)
         
-        # Link to user project if logged in
+        # Link to user project if logged in, or generate guest token
         project_id = None
+        guest_token = None
         if current_user:
             default_project = db.query(models.Project).filter(models.Project.user_id == current_user.id).first()
             if not default_project:
@@ -179,10 +227,13 @@ async def upload_file(
                 db.commit()
                 db.refresh(default_project)
             project_id = default_project.id
+        else:
+            guest_token = secrets.token_urlsafe(32)
             
         # Save file record to database
         new_upload = models.UploadedFile(
             project_id=project_id,
+            guest_token=guest_token,
             filename=file.filename,
             file_path=saved_path,
             file_size=file_size,
@@ -197,10 +248,13 @@ async def upload_file(
         return JSONResponse(content={
             "message": "File processed successfully",
             "file_id": new_upload.id,
+            "file_token": new_upload.guest_token,
             "summary": summary,
             "ai_insights": ai_insights,
             "chart_data": chart_data,
         })
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Server error occurred: {e}")
         raise HTTPException(status_code=500, detail="An unexpected error occurred during processing.")
@@ -211,6 +265,8 @@ async def upload_file(
 async def download_cleaned_file(
     file_id: int,
     format: str = "csv",
+    token: Optional[str] = None,
+    x_file_token: Optional[str] = Header(None, alias="X-File-Token"),
     current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
     db: Session = Depends(database.get_db),
 ):
@@ -222,10 +278,7 @@ async def download_cleaned_file(
     if not upload:
         raise HTTPException(status_code=404, detail="الملف غير موجود")
         
-    # IDOR protection: Verify ownership if project is tied to a registered user
-    if upload.project and upload.project.user_id:
-        if not current_user or current_user.id != upload.project.user_id:
-            raise HTTPException(status_code=403, detail="غير مصرح لك بتحميل هذا الملف")
+    verify_file_access(upload, current_user, x_file_token or token)
     
     cleaned_path = getattr(upload, 'cleaned_path', None)
     if not cleaned_path or not os.path.exists(cleaned_path):
@@ -259,6 +312,7 @@ async def download_cleaned_file(
 @app.post("/analyze")
 async def analyze_uploaded_file(
     file: UploadFile = File(...),
+    current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
     db: Session = Depends(database.get_db),
 ):
     """
@@ -275,19 +329,40 @@ async def analyze_uploaded_file(
         unique_filename = f"{uuid.uuid4().hex}{ext}"
         saved_path = os.path.join(UPLOAD_DIR, unique_filename)
         
+        exceeded_limit = False
         with open(saved_path, "wb") as buffer:
             while chunk := file.file.read(1024 * 1024):
                 file_size += len(chunk)
                 if file_size > MAX_SIZE:
-                    os.remove(saved_path)
-                    raise HTTPException(status_code=413, detail="File size exceeds 50MB.")
+                    exceeded_limit = True
+                    break
                 buffer.write(chunk)
+                
+        if exceeded_limit:
+            if os.path.exists(saved_path):
+                os.remove(saved_path)
+            raise HTTPException(status_code=413, detail="File size exceeds 50MB.")
         
         # Run analysis in threadpool
         analysis = await run_in_threadpool(analyze_file, saved_path, file.filename)
         
+        project_id = None
+        guest_token = None
+        if current_user:
+            default_project = db.query(models.Project).filter(models.Project.user_id == current_user.id).first()
+            if not default_project:
+                default_project = models.Project(user_id=current_user.id, name="المشروع الافتراضي")
+                db.add(default_project)
+                db.commit()
+                db.refresh(default_project)
+            project_id = default_project.id
+        else:
+            guest_token = secrets.token_urlsafe(32)
+
         # Save file record (pending status — not cleaned yet)
         new_upload = models.UploadedFile(
+            project_id=project_id,
+            guest_token=guest_token,
             filename=file.filename,
             file_path=saved_path,
             file_size=file_size,
@@ -300,6 +375,7 @@ async def analyze_uploaded_file(
         
         return JSONResponse(content={
             "file_id": new_upload.id,
+            "file_token": new_upload.guest_token,
             "analysis": analysis,
         })
     except HTTPException:
@@ -315,10 +391,12 @@ class CleanRequest(BaseModel):
     column_renames: Optional[Dict[str, str]] = None
     api_key: Optional[str] = None
     ai_provider: Optional[str] = "gemini"
+    file_token: Optional[str] = None
 
 @app.post("/clean")
 async def clean_file_with_strategies(
     request: CleanRequest,
+    x_file_token: Optional[str] = Header(None, alias="X-File-Token"),
     x_api_key: str = Header(None),
     x_ai_provider: str = Header("gemini"),
     current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
@@ -332,9 +410,8 @@ async def clean_file_with_strategies(
     if not upload:
         raise HTTPException(status_code=404, detail="الملف غير موجود")
 
-    if upload.project and upload.project.user_id:
-        if not current_user or current_user.id != upload.project.user_id:
-            raise HTTPException(status_code=403, detail="غير مصرح بتعديل هذا الملف")
+    active_file_token = x_file_token or request.file_token
+    verify_file_access(upload, current_user, active_file_token)
     
     try:
         # Apply custom cleaning
@@ -369,6 +446,8 @@ async def clean_file_with_strategies(
             "ai_insights": ai_insights,
             "chart_data": chart_data,
         })
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Clean error: {e}")
         raise HTTPException(status_code=500, detail="خطأ أثناء تنظيف الملف")
@@ -383,12 +462,14 @@ class ChatRequest(BaseModel):
     summary: Dict[str, Any]
     session_id: Optional[int] = None
     file_id: Optional[int] = None
+    file_token: Optional[str] = None
 
 @app.post("/chat")
 async def chat_endpoint(
     request: ChatRequest,
     x_api_key: str = Header(...),
     x_ai_provider: str = Header("gemini"),
+    x_file_token: Optional[str] = Header(None, alias="X-File-Token"),
     current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
     db: Session = Depends(database.get_db)
 ):
@@ -398,10 +479,13 @@ async def chat_endpoint(
         
         # Locate file on disk to provide real records context
         file_path_to_use = None
+        active_file_token = x_file_token or request.file_token
         if request.file_id:
             upload = db.query(models.UploadedFile).filter(models.UploadedFile.id == request.file_id).first()
-            if upload:
-                file_path_to_use = upload.cleaned_path if upload.cleaned_path and os.path.exists(upload.cleaned_path) else upload.file_path
+            if not upload:
+                raise HTTPException(status_code=404, detail="الملف غير موجود")
+            verify_file_access(upload, current_user, active_file_token)
+            file_path_to_use = upload.cleaned_path if upload.cleaned_path and os.path.exists(upload.cleaned_path) else upload.file_path
 
         reply = await run_in_threadpool(chat_with_data, request.summary, msgs, x_api_key, x_ai_provider, file_path_to_use)
         
@@ -426,6 +510,8 @@ async def chat_endpoint(
             db.commit()
 
         return {"response": reply, "session_id": session_id}
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Chat error: {e}")
         raise HTTPException(status_code=500, detail="Error generating chat response")
@@ -451,15 +537,14 @@ async def get_projects(
 @app.get("/projects/{file_id}/sessions")
 async def get_sessions(
     file_id: int, 
+    x_file_token: Optional[str] = Header(None, alias="X-File-Token"),
     current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
     db: Session = Depends(database.get_db)
 ):
     upload = db.query(models.UploadedFile).filter(models.UploadedFile.id == file_id).first()
     if not upload:
         raise HTTPException(status_code=404, detail="الملف غير موجود")
-    if upload.project and upload.project.user_id:
-        if not current_user or current_user.id != upload.project.user_id:
-            raise HTTPException(status_code=403, detail="غير مصرح بالوصول إلى هذه الجلسات")
+    verify_file_access(upload, current_user, x_file_token)
 
     sessions = db.query(models.ChatSession).filter(models.ChatSession.file_id == file_id).order_by(models.ChatSession.created_at.desc()).all()
     return [{"id": s.id, "title": s.title, "created_at": s.created_at} for s in sessions]
@@ -468,15 +553,15 @@ async def get_sessions(
 @app.get("/sessions/{session_id}/messages")
 async def get_messages(
     session_id: int, 
+    x_file_token: Optional[str] = Header(None, alias="X-File-Token"),
     current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
     db: Session = Depends(database.get_db)
 ):
     session = db.query(models.ChatSession).filter(models.ChatSession.id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="الجلسة غير موجودة")
-    if session.file and session.file.project and session.file.project.user_id:
-        if not current_user or current_user.id != session.file.project.user_id:
-            raise HTTPException(status_code=403, detail="غير مصرح بالوصول إلى هذه المحادثة")
+    if session.file:
+        verify_file_access(session.file, current_user, x_file_token)
 
     messages = db.query(models.ChatMessage).filter(models.ChatMessage.session_id == session_id).order_by(models.ChatMessage.created_at.asc()).all()
     return [{"id": m.id, "role": m.role, "content": m.content, "created_at": m.created_at} for m in messages]
@@ -488,10 +573,12 @@ class ChartBuilderRequest(BaseModel):
     y_column: Optional[str] = None
     chart_type: str = "bar"
     aggregation: str = "sum"
+    file_token: Optional[str] = None
 
 @app.post("/chart-data")
 async def get_custom_chart_data(
     request: ChartBuilderRequest,
+    x_file_token: Optional[str] = Header(None, alias="X-File-Token"),
     current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
     db: Session = Depends(database.get_db)
 ):
@@ -502,9 +589,8 @@ async def get_custom_chart_data(
         if not upload:
             raise HTTPException(status_code=404, detail="File not found")
 
-        if upload.project and upload.project.user_id:
-            if not current_user or current_user.id != upload.project.user_id:
-                raise HTTPException(status_code=403, detail="غير مصرح بالوصول إلى هذا الملف")
+        active_file_token = x_file_token or request.file_token
+        verify_file_access(upload, current_user, active_file_token)
             
         file_to_use = upload.cleaned_path if upload.cleaned_path and os.path.exists(upload.cleaned_path) else upload.file_path
         
@@ -517,6 +603,8 @@ async def get_custom_chart_data(
             request.aggregation
         )
         return chart_data
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Chart builder error: {e}")
         raise HTTPException(status_code=400, detail=str(e))
@@ -525,10 +613,12 @@ async def get_custom_chart_data(
 class QueryDataRequest(BaseModel):
     file_id: int
     sql_query: str
+    file_token: Optional[str] = None
 
 @app.post("/query-data")
 async def query_data_endpoint(
     request: QueryDataRequest,
+    x_file_token: Optional[str] = Header(None, alias="X-File-Token"),
     current_user: Optional[models.User] = Depends(auth.get_current_user_optional),
     db: Session = Depends(database.get_db)
 ):
@@ -536,15 +626,17 @@ async def query_data_endpoint(
     upload = db.query(models.UploadedFile).filter(models.UploadedFile.id == request.file_id).first()
     if not upload:
         raise HTTPException(status_code=404, detail="الملف غير موجود")
-    if upload.project and upload.project.user_id:
-        if not current_user or current_user.id != upload.project.user_id:
-            raise HTTPException(status_code=403, detail="غير مصرح بالاستعلام عن هذا الملف")
+
+    active_file_token = x_file_token or request.file_token
+    verify_file_access(upload, current_user, active_file_token)
             
     file_to_use = upload.cleaned_path if upload.cleaned_path and os.path.exists(upload.cleaned_path) else upload.file_path
     try:
         from data_cleaner import execute_dataset_query
         result = await run_in_threadpool(execute_dataset_query, file_to_use, request.sql_query)
         return result
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -552,3 +644,4 @@ async def query_data_endpoint(
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
     uvicorn.run("main:app", host="0.0.0.0", port=port, reload=True)
+

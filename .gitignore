@@ -6,3 +6,7 @@ __pycache__/
 .env.local
 backend/uploads/
 *.db
+.venv/
+venv/
+.pytest_cache/
+.coverage
