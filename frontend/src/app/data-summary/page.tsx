@@ -60,7 +60,23 @@ export default function DataSummaryPage() {
           setAlerts(s.alerts);
         }
         
-        if (s.columns && typeof s.columns === "object") {
+        if (Array.isArray(s.columns_profile) && s.columns_profile.length > 0) {
+          const parsedCols: ColumnInfo[] = s.columns_profile.map((c: Record<string, unknown>) => {
+            const st = c.stats as Record<string, number> | undefined;
+            const typeCat = c.type_category === "numeric" ? "numeric" : c.type_category === "date" ? "date" : "text";
+            return {
+              name: String(c.name ?? ""),
+              type: typeCat,
+              unique: typeof c.unique_count === "number" ? c.unique_count : undefined,
+              missing: typeof c.missing_before === "number" ? c.missing_before : (typeof c.missing_after === "number" ? c.missing_after : 0),
+              mean: st?.mean !== undefined ? Number(st.mean).toLocaleString("en-US", { maximumFractionDigits: 2 }) : undefined,
+              min: st?.min !== undefined ? Number(st.min).toLocaleString("en-US", { maximumFractionDigits: 2 }) : (c.min_date ? String(c.min_date) : undefined),
+              max: st?.max !== undefined ? Number(st.max).toLocaleString("en-US", { maximumFractionDigits: 2 }) : (c.max_date ? String(c.max_date) : undefined),
+              std: st?.std !== undefined ? Number(st.std).toLocaleString("en-US", { maximumFractionDigits: 2 }) : undefined,
+            };
+          });
+          setColumns(parsedCols);
+        } else if (s.columns && typeof s.columns === "object") {
           const parsedCols = Object.entries(s.columns).map(([name, dtype]) => {
             const typeStr = String(dtype).toLowerCase();
             const type = (typeStr.includes("int") || typeStr.includes("float") || typeStr.includes("number")) ? "numeric"

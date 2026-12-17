@@ -1,10 +1,8 @@
 /**
  * exportToPdf
- * Captures the PdfReportView element via html2canvas then
- * splits it into A4 pages and saves as PDF with jsPDF.
- *
- * Also optionally captures live chart elements from the
- * dashboard and injects them into the report before export.
+ * Captures the PdfReportView element via html2canvas and paginates
+ * cleanly along [data-pdf-block="true"] boundaries so charts, tables,
+ * and paragraphs are never sliced in half across A4 pages.
  */
 
 export interface ChartImages {
@@ -13,7 +11,6 @@ export interface ChartImages {
   pie?: string;
 }
 
-/** Capture a DOM element by id to a base64 PNG */
 async function captureElement(id: string): Promise<string | undefined> {
   const el = document.getElementById(id);
   if (!el) return undefined;
@@ -29,7 +26,6 @@ async function captureElement(id: string): Promise<string | undefined> {
   return canvas.toDataURL("image/png");
 }
 
-/** Capture all chart elements from the dashboard */
 export async function captureCharts(): Promise<ChartImages> {
   const [area, bar, pie] = await Promise.all([
     captureElement("chart-area"),
@@ -39,12 +35,6 @@ export async function captureCharts(): Promise<ChartImages> {
   return { area, bar, pie };
 }
 
-/**
- * Main export function.
- * @param reportElementId  - id of the hidden <div> containing PdfReportView
- * @param filename         - output file name (without .pdf)
- * @param onProgress       - optional progress callback (0-100)
- */
 export async function exportToPdf(
   reportElementId: string,
   filename: string = "تقرير-رؤيتك",
@@ -60,14 +50,26 @@ export async function exportToPdf(
 
   onProgress?.(20);
 
-  // A4 dimensions in mm
+  const SCALE = 2;
   const A4_W = 210;
   const A4_H = 297;
+  const TOP_MARGIN_MM = 6;
+  const BOTTOM_FOOTER_MM = 10;
 
-  // Render the full report to canvas at 2× resolution
+  // Measure logical block bottoms BEFORE capture so page breaks snap cleanly between blocks
+  const containerRect = el.getBoundingClientRect();
+  const blockElements = Array.from(el.querySelectorAll<HTMLElement>('[data-pdf-block="true"]'));
+  const blockBounds = blockElements.map((b) => {
+    const r = b.getBoundingClientRect();
+    return {
+      topPx: (r.top - containerRect.top) * SCALE,
+      bottomPx: (r.bottom - containerRect.top) * SCALE,
+    };
+  });
+
   const canvas = await html2canvas(el, {
     backgroundColor: "#ffffff",
-    scale: 2,
+    scale: SCALE,
     logging: false,
     useCORS: true,
     allowTaint: true,
@@ -84,55 +86,75 @@ export async function exportToPdf(
     compress: true,
   });
 
-  const imgData = canvas.toDataURL("image/jpeg", 0.95);
-
-  // Canvas dimensions in pixels
   const canvasPxW = canvas.width;
   const canvasPxH = canvas.height;
-
-  // How many mm per pixel
   const mmPerPx = A4_W / canvasPxW;
 
-  // Total height of content in mm
-  const totalHeightMm = canvasPxH * mmPerPx;
+  // Calculate smart page slice boundaries in canvas pixels
+  const slices: Array<{ startPx: number; endPx: number; isFirst: boolean }> = [];
+  let cursorPx = 0;
 
-  let remainingMm = totalHeightMm;
-  let pageTop = 0;           // top of current slice in mm
-  let pageIndex = 0;
+  while (cursorPx < canvasPxH - 2) {
+    const isFirst = cursorPx === 0;
+    const usableHeightMm = A4_H - (isFirst ? 0 : TOP_MARGIN_MM) - BOTTOM_FOOTER_MM;
+    const maxSlicePx = usableHeightMm / mmPerPx;
+    const hardLimitPx = Math.min(canvasPxH, cursorPx + maxSlicePx);
 
-  while (remainingMm > 0) {
-    if (pageIndex > 0) pdf.addPage();
+    let chosenEndPx = hardLimitPx;
+    if (hardLimitPx < canvasPxH && blockBounds.length > 0) {
+      // Find the last block ending comfortably before hardLimitPx
+      const fitting = blockBounds.filter(
+        (b) => b.bottomPx > cursorPx + 20 && b.bottomPx <= hardLimitPx
+      );
+      if (fitting.length > 0) {
+        const lastFit = fitting[fitting.length - 1];
+        // Add a small visual breathing pad (up to 6px) without exceeding hardLimitPx
+        chosenEndPx = Math.min(hardLimitPx, Math.ceil(lastFit.bottomPx) + 4);
+      }
+    }
 
-    const sliceHeightMm = Math.min(A4_H, remainingMm);
+    if (chosenEndPx <= cursorPx) {
+      chosenEndPx = Math.min(canvasPxH, cursorPx + maxSlicePx);
+    }
 
-    // src rect in canvas pixels
-    const srcY = (pageTop / mmPerPx);
-    const srcH = (sliceHeightMm / mmPerPx);
+    slices.push({ startPx: cursorPx, endPx: chosenEndPx, isFirst });
+    cursorPx = chosenEndPx;
+  }
 
-    // Slice the canvas
+  const totalPages = slices.length;
+
+  slices.forEach((slice, idx) => {
+    if (idx > 0) pdf.addPage();
+
+    const srcH = Math.max(1, Math.round(slice.endPx - slice.startPx));
     const sliceCanvas = document.createElement("canvas");
     sliceCanvas.width = canvasPxW;
     sliceCanvas.height = srcH;
     const ctx = sliceCanvas.getContext("2d")!;
-    ctx.drawImage(canvas, 0, srcY, canvasPxW, srcH, 0, 0, canvasPxW, srcH);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvasPxW, srcH);
+    ctx.drawImage(canvas, 0, slice.startPx, canvasPxW, srcH, 0, 0, canvasPxW, srcH);
 
     const sliceData = sliceCanvas.toDataURL("image/jpeg", 0.95);
-    pdf.addImage(sliceData, "JPEG", 0, 0, A4_W, sliceHeightMm, undefined, "FAST");
+    const sliceHeightMm = srcH * mmPerPx;
+    const topOffsetMm = slice.isFirst ? 0 : TOP_MARGIN_MM;
 
-    pageTop += sliceHeightMm;
-    remainingMm -= sliceHeightMm;
-    pageIndex++;
-  }
+    pdf.addImage(sliceData, "JPEG", 0, topOffsetMm, A4_W, sliceHeightMm, undefined, "FAST");
+
+    // Clean page footer with page numbering
+    pdf.setFontSize(8.5);
+    pdf.setTextColor(130, 130, 130);
+    pdf.text(`${idx + 1} / ${totalPages}`, A4_W / 2, A4_H - 4.5, { align: "center" });
+  });
 
   onProgress?.(95);
 
-  // Add metadata
   pdf.setProperties({
     title: `تقرير تحليل البيانات — ${filename}`,
-    subject: "تقرير تحليلي احترافي من منصة رؤيتك",
+    subject: "تقرير تحليلي علمي من منصة رؤيتك",
     author: "منصة رؤيتك",
     creator: "رؤيتك — تحليل البيانات بالذكاء الاصطناعي",
-    keywords: "تحليل بيانات, KPI, ذكاء اصطناعي, رؤيتك",
+    keywords: "تحليل بيانات, إحصاء وصفي, ارتباط بيرسون, KPI, رؤيتك",
   });
 
   const safeFilename = filename

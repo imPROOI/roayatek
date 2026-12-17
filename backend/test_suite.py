@@ -262,10 +262,78 @@ def test_api_endpoints():
     assert res.status_code == 200
     print("[OK] GET / returned 200.")
 
+def test_scientific_stats_and_chart_accuracy():
+    print("Testing scientific descriptive stats, correlations, pie 100% accuracy, and time-series completeness...")
+    dummy_csv = "dummy_scientific_test.csv"
+    rows = ["date,category,sales,profit"]
+    # 18 distinct months (previously truncated to 12!), 8 categories (pie must group top 5 + أخرى = 100%)
+    categories = ["CatA", "CatB", "CatC", "CatD", "CatE", "CatF", "CatG", "CatH"]
+    for i in range(24):
+        month = f"2025-{(i % 12) + 1:02d}-15" if i < 12 else f"2026-{(i % 12) + 1:02d}-15"
+        cat = categories[i % len(categories)]
+        sales = (i + 1) * 100
+        profit = (i + 1) * 25
+        rows.append(f"{month},{cat},{sales},{profit}")
+    # Add 1 duplicate row to verify audit trail
+    rows.append(rows[1])
+
+    with open(dummy_csv, "w", encoding="utf-8") as f:
+        f.write("\n".join(rows))
+
+    try:
+        df, summary, chart_data = clean_and_summarize(dummy_csv, dummy_csv)
+        assert summary["initial_row_count"] == 25
+        assert summary["duplicate_rows_removed"] == 1
+        assert summary["row_count"] == 24
+
+        # Check rich numeric_stats
+        sales_st = summary["numeric_stats"]["sales"]
+        for key in ["count", "sum", "mean", "median", "std", "q1", "q3", "iqr", "skewness", "cv_pct"]:
+            assert key in sales_st, f"Missing {key} in numeric_stats"
+        assert sales_st["mean"] == 1250.0
+        assert sales_st["median"] == 1250.0
+
+        # Check Pearson correlation (sales and profit are perfectly linearly correlated)
+        top_pair = summary["correlations"]["top_pairs"][0]
+        assert top_pair["r"] == 1.0, f"Expected r=1.0, got {top_pair['r']}"
+
+        # Check time series completeness: 24 distinct months should NOT be truncated to 12
+        area_points = chart_data["area_chart"]["data"]
+        assert len(area_points) == 24, f"Expected 24 monthly points, got {len(area_points)}"
+        assert "movingAvg" in area_points[0]
+
+        # Check pie chart 100% accuracy (top 5 + أخرى = 100%)
+        pie_points = chart_data["pie_chart"]["data"]
+        assert len(pie_points) == 6, f"Expected 5 top categories + 1 أخرى, got {len(pie_points)}"
+        total_pie_pct = sum(p["pct_num"] for p in pie_points)
+        assert abs(total_pie_pct - 100.0) <= 0.5, f"Pie percentages must sum to ~100%, got {total_pie_pct}"
+
+        # Check histogram & scatter exist
+        assert chart_data["histogram_chart"] is not None and len(chart_data["histogram_chart"]["data"]) >= 5
+        assert chart_data["scatter_chart"] is not None and chart_data["scatter_chart"]["r"] == 1.0
+
+        # Check custom chart preserves chronological order on date axis & supports scatter/histogram
+        custom_ts = build_custom_chart(dummy_csv, "date", "sales", "line", "sum")
+        dates = [d["name"] for d in custom_ts["data"]]
+        assert dates == sorted(dates), f"Date axis was not sorted chronologically: {dates[:5]}"
+
+        custom_scatter = build_custom_chart(dummy_csv, "sales", "profit", "scatter", "none")
+        assert custom_scatter["stats"]["pearson_r"] == 1.0
+
+        custom_hist = build_custom_chart(dummy_csv, "sales", None, "histogram", "none")
+        assert len(custom_hist["data"]) >= 5
+
+        print("[OK] Scientific stats, correlations, pie 100%, time-series, and custom chart tests passed.")
+    finally:
+        if os.path.exists(dummy_csv):
+            os.remove(dummy_csv)
+
+
 if __name__ == "__main__":
     test_data_cleaner()
     test_duckdb_security_and_limits()
     test_outlier_alerts_and_chart_coercion()
+    test_scientific_stats_and_chart_accuracy()
     test_ai_service_imports_and_functions()
     test_guest_token_and_idor_protection()
     test_api_endpoints()

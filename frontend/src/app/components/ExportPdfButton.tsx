@@ -2,12 +2,13 @@
 
 import { useState, useRef, useCallback } from "react";
 import { FileDown, X, Loader2, Eye, CheckCircle } from "lucide-react";
-import type { AnalystReport } from "../utils/reportGenerator";
+import type { AnalystReport, AllChartsData } from "../utils/reportGenerator";
 import { PdfReportView } from "./PdfReportView";
 import { exportToPdf, captureCharts, type ChartImages } from "../utils/exportPdf";
 
 interface ExportPdfButtonProps {
   report: AnalystReport;
+  chartData?: AllChartsData | null;
 }
 
 type ExportState = "idle" | "capturing" | "rendering" | "saving" | "done" | "error";
@@ -21,7 +22,7 @@ const STATE_LABELS: Record<ExportState, string> = {
   error:     "حدث خطأ",
 };
 
-export function ExportPdfButton({ report }: ExportPdfButtonProps) {
+export function ExportPdfButton({ report, chartData }: ExportPdfButtonProps) {
   const [state, setState] = useState<ExportState>("idle");
   const [progress, setProgress] = useState(0);
   const [showPreview, setShowPreview] = useState(false);
@@ -171,7 +172,7 @@ export function ExportPdfButton({ report }: ExportPdfButtonProps) {
         aria-hidden="true"
       >
         <div id="pdf-report-container">
-          <PdfReportView ref={reportRef} report={report} chartImages={chartImages} />
+          <PdfReportView ref={reportRef} report={report} chartData={chartData} chartImages={chartImages} />
         </div>
       </div>
 
@@ -263,7 +264,7 @@ export function ExportPdfButton({ report }: ExportPdfButtonProps) {
               margin: "0 auto",
               maxWidth: "794px",
             }}>
-              <PdfReportView report={report} chartImages={chartImages} />
+              <PdfReportView report={report} chartData={chartData} chartImages={chartImages} />
             </div>
           </div>
         </div>

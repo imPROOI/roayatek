@@ -38,8 +38,7 @@ export function KpiCard({ title, value, trend, trendUp = true, subtitle, sparkDa
         style={{
           fontSize: "var(--text-2xs)",
           fontWeight: 600,
-          textTransform: "uppercase",
-          letterSpacing: "0.12em",
+          letterSpacing: "normal",
           color: "var(--color-fg-muted)",
         }}
       >

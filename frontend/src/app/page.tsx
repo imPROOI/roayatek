@@ -178,8 +178,71 @@ export default function Home() {
   };
 
   const handleSampleData = () => {
+    const sampleSummary = {
+      filename: "تقرير_أداء_المبيعات_2026.csv",
+      row_count: 420,
+      column_count: 6,
+      initial_row_count: 432,
+      initial_column_count: 6,
+      duplicate_rows_removed: 12,
+      missing_values_before_cleaning: 18,
+      missing_values_after_cleaning: 0,
+      imputed_cells_count: 18,
+      dropped_columns: [],
+      columns: {
+        "التاريخ": "datetime64[ns]",
+        "المنطقة": "object",
+        "الجهاز": "object",
+        "الإيرادات": "float64",
+        "المستخدمون": "int64",
+        "معدل التحويل": "float64",
+      },
+      columns_profile: [
+        { name: "التاريخ", dtype: "datetime64[ns]", type_category: "date", unique_count: 210, missing_before: 0, missing_after: 0, min_date: "2026-01-01", max_date: "2026-07-31", span_days: 211 },
+        { name: "المنطقة", dtype: "object", type_category: "text", unique_count: 5, missing_before: 3, missing_after: 0, top_values: [{ name: "الرياض", count: 132, pct: 31.4 }, { name: "جدة", count: 108, pct: 25.7 }, { name: "الدمام", count: 76, pct: 18.1 }] },
+        { name: "الجهاز", dtype: "object", type_category: "text", unique_count: 3, missing_before: 0, missing_after: 0, top_values: [{ name: "الجوال", count: 200, pct: 47.6 }, { name: "كمبيوتر", count: 150, pct: 35.7 }, { name: "جهاز لوحي", count: 70, pct: 16.7 }] },
+        { name: "الإيرادات", dtype: "float64", type_category: "numeric", unique_count: 380, missing_before: 7, missing_after: 0, stats: { count: 420, sum: 37770, mean: 89.93, median: 78.5, std: 42.1, min: 15.0, q1: 58.0, q3: 114.0, max: 245.0, iqr: 56.0, skewness: 0.72, cv_pct: 46.8, outlier_count: 6, outlier_pct: 1.43, lower_bound: -26.0, upper_bound: 198.0 } },
+        { name: "المستخدمون", dtype: "int64", type_category: "numeric", unique_count: 290, missing_before: 5, missing_after: 0, stats: { count: 420, sum: 609000, mean: 1450, median: 1320, std: 620, min: 120, q1: 980, q3: 1840, max: 3900, iqr: 860, skewness: 0.58, cv_pct: 42.8, outlier_count: 4, outlier_pct: 0.95, lower_bound: -310, upper_bound: 3130 } },
+        { name: "معدل التحويل", dtype: "float64", type_category: "numeric", unique_count: 180, missing_before: 3, missing_after: 0, stats: { count: 420, sum: 1764, mean: 4.2, median: 4.05, std: 1.35, min: 0.8, q1: 3.2, q3: 5.1, max: 8.9, iqr: 1.9, skewness: 0.41, cv_pct: 32.1, outlier_count: 2, outlier_pct: 0.48, lower_bound: 0.35, upper_bound: 7.95 } },
+      ],
+      numeric_stats: {
+        "الإيرادات": { count: 420, sum: 37770, mean: 89.93, median: 78.5, std: 42.1, variance: 1772.4, min: 15.0, q1: 58.0, q3: 114.0, max: 245.0, iqr: 56.0, skewness: 0.72, cv_pct: 46.8, outlier_count: 6, outlier_pct: 1.43, lower_bound: -26.0, upper_bound: 198.0 },
+        "المستخدمون": { count: 420, sum: 609000, mean: 1450, median: 1320, std: 620, variance: 384400, min: 120, q1: 980, q3: 1840, max: 3900, iqr: 860, skewness: 0.58, cv_pct: 42.8, outlier_count: 4, outlier_pct: 0.95, lower_bound: -310, upper_bound: 3130 },
+        "معدل التحويل": { count: 420, sum: 1764, mean: 4.2, median: 4.05, std: 1.35, variance: 1.82, min: 0.8, q1: 3.2, q3: 5.1, max: 8.9, iqr: 1.9, skewness: 0.41, cv_pct: 32.1, outlier_count: 2, outlier_pct: 0.48, lower_bound: 0.35, upper_bound: 7.95 },
+      },
+      correlations: {
+        columns: ["الإيرادات", "المستخدمون", "معدل التحويل"],
+        top_pairs: [
+          { col_a: "المستخدمون", col_b: "الإيرادات", r: 0.842, abs_r: 0.842, direction: "طردي", strength: "قوي جداً" },
+          { col_a: "معدل التحويل", col_b: "الإيرادات", r: 0.615, abs_r: 0.615, direction: "طردي", strength: "قوي" },
+          { col_a: "المستخدمون", col_b: "معدل التحويل", r: 0.284, abs_r: 0.284, direction: "طردي", strength: "ضعيف" },
+        ],
+      },
+      data_quality_metrics: {
+        overall_score: 94,
+        raw_completeness: 99.3,
+        post_completeness: 100,
+        uniqueness: 97.2,
+        validity: 99.0,
+        consistency: 97.5,
+        richness: 91.0,
+        axes: [
+          { subject: "اكتمال البيانات", value: 99, fullMark: 100, detail: "نسبة القيم غير المفقودة أصلاً (99.3%)" },
+          { subject: "تفرد السجلات", value: 97, fullMark: 100, detail: "سجلات غير مكررة (97.2%)" },
+          { subject: "سلامة التوزيع", value: 99, fullMark: 100, detail: "خلو من القيم الشاذة (99.0%)" },
+          { subject: "اتساق البنية", value: 98, fullMark: 100, detail: "استقرار الأنواع والأعمدة (97.5%)" },
+          { subject: "الشمولية التحليلية", value: 91, fullMark: 100, detail: "تنوع المتغيرات وحجم العينة (91.0%)" },
+          { subject: "الموثوقية الكلية", value: 94, fullMark: 100, detail: "المؤشر المركب لجودة البيانات (94.0%)" },
+        ],
+      },
+      alerts: [
+        { type: "outlier", severity: "medium", column: "الإيرادات", count: 6, pct: 1.43, lower_bound: -26, upper_bound: 198, message: "تم اكتشاف 6 قيم شاذة محتملة (1.43%) في عمود 'الإيرادات' خارج النطاق [-26 .. 198]" },
+      ],
+    };
     localStorage.setItem("aiInsights", JSON.stringify(SAMPLE_INSIGHTS));
-    localStorage.setItem("dataSummary", JSON.stringify({ rows: 420, columns: 9, source: "sample" }));
+    localStorage.setItem("dataSummary", JSON.stringify(sampleSummary));
+    localStorage.removeItem("chartData");
+    localStorage.removeItem("fileId");
     router.push("/dashboard");
   };
 
